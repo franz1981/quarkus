@@ -8,7 +8,7 @@ import jakarta.ws.rs.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import io.quarkus.test.QuarkusUnitTest;
+import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
 
 /**
@@ -19,7 +19,7 @@ import io.restassured.RestAssured;
 public class UnloadableDtoTest {
 
     @RegisterExtension
-    static final QuarkusUnitTest TEST = new QuarkusUnitTest()
+    static final QuarkusExtensionTest TEST = new QuarkusExtensionTest()
             // OptionalBase is deliberately left out of the application
             .withApplicationRoot(jar -> jar.addClasses(Resource.class, Holder.class, Unloadable.class, Loadable.class))
             .overrideConfigKey("quarkus.rest.jackson.optimization.enable-reflection-free-serializers", "true")

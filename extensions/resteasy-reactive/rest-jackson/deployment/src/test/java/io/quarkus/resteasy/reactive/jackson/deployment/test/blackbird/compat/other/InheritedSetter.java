@@ -1,6 +1,6 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test.blackbird.compat.other;
 
-import io.quarkus.resteasy.reactive.jackson.deployment.test.blackbird.compat.AccessorFixtures;
+import io.quarkus.resteasy.reactive.jackson.deployment.test.blackbird.compat.CompatFixtures;
 
 public class InheritedSetter {
     static class Payload {
@@ -10,12 +10,12 @@ public class InheritedSetter {
     private Payload payload;
 
     public Payload getPayload() {
-        AccessorFixtures.hit("getPayload");
+        CompatFixtures.hit("getPayload");
         return payload;
     }
 
     public void setPayload(Payload payload) {
-        AccessorFixtures.hit("setPayload");
+        CompatFixtures.hit("setPayload");
         this.payload = payload;
     }
 }
