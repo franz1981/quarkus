@@ -24,7 +24,6 @@ import io.quarkus.resteasy.reactive.common.deployment.QuarkusResteasyReactiveDot
 /** Finds possible DTOs in endpoint and bean member signatures. Databind selects the actual properties at runtime. */
 final class JacksonDtoDiscovery {
     private static final Predicate<DotName> EXCLUDED_TYPES = QuarkusResteasyReactiveDotNames.IGNORE_TYPE_FOR_REFLECTION_PREDICATE;
-    private static final DotName KOTLIN_METADATA = DotName.createSimple("kotlin.Metadata");
 
     private final IndexView index;
     private final Deque<ClassInfo> pending = new ArrayDeque<>();
@@ -74,7 +73,7 @@ final class JacksonDtoDiscovery {
             return;
         }
         ClassInfo bean = index.getClassByName(name);
-        if (bean == null || bean.hasDeclaredAnnotation(KOTLIN_METADATA)) {
+        if (bean == null) {
             return;
         }
         candidates.add(bean);
@@ -123,7 +122,7 @@ final class JacksonDtoDiscovery {
             visitTypeArguments(type);
             if (!excluded(type.name())) {
                 ClassInfo parent = index.getClassByName(type.name());
-                if (parent != null && !parent.hasDeclaredAnnotation(KOTLIN_METADATA)) {
+                if (parent != null) {
                     scan(parent);
                 }
             }
