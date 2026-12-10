@@ -57,6 +57,7 @@ import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.deployment.builditem.GeneratedClassBuildItem;
 import io.quarkus.deployment.builditem.GeneratedServiceProviderBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
+import io.quarkus.deployment.builditem.nativeimage.ServiceProviderBuildItem;
 import io.quarkus.jackson.runtime.ConfigurationCustomizer;
 import io.quarkus.jackson.runtime.JacksonBuildTimeConfig;
 import io.quarkus.resteasy.reactive.common.deployment.JaxRsResourceIndexBuildItem;
@@ -393,7 +394,8 @@ public class ResteasyReactiveJacksonProcessor {
             CombinedIndexBuildItem index, List<ResponseTypeUnwrapperBuildItem> responseTypeUnwrappers,
             JacksonBuildTimeConfig jacksonConfig,
             BuildProducer<GeneratedClassBuildItem> generatedClasses,
-            BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders) throws ClassNotFoundException {
+            BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
+            BuildProducer<ServiceProviderBuildItem> nativeServiceProviders) throws ClassNotFoundException {
 
         Set<DotName> additionalUnwrapTypes = new HashSet<>();
         for (ResponseTypeUnwrapperBuildItem item : responseTypeUnwrappers) {
@@ -438,6 +440,8 @@ public class ResteasyReactiveJacksonProcessor {
         // the only other file is the META-INF/services entry for the index, which Quarkus wants as a build item
         generatedServiceProviders.produce(
                 new GeneratedServiceProviderBuildItem(CodecIndex.class.getName(), codecs.indexClassName()));
+        // native: Quarkus disables GraalVM's own ServiceLoader support, so the index must be registered explicitly
+        nativeServiceProviders.produce(new ServiceProviderBuildItem(CodecIndex.class.getName(), codecs.indexClassName()));
     }
 
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
