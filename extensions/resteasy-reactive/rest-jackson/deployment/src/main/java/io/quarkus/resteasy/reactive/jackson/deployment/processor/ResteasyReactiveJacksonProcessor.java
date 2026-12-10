@@ -429,7 +429,8 @@ public class ResteasyReactiveJacksonProcessor {
         }
         JsonMapper.Builder buildTimeMapper = JsonMapper.builder();
         new ConfigurationCustomizer(jacksonConfig, Optional::empty).customize(buildTimeMapper);
-        StaticCodecGenerator.Result codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types);
+        StaticCodecGenerator.Result codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
+                (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(), reason));
         codecs.files().forEach((path, bytes) -> {
             if (path.endsWith(".class")) {
                 String className = path.substring(0, path.length() - ".class".length()).replace('/', '.');
