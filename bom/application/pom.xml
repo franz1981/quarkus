@@ -91,7 +91,9 @@
         <graal-sdk.version>25.0.4.1</graal-sdk.version>
         <gizmo.version>1.10.1</gizmo.version>
         <gizmo2.version>2.3.1</gizmo2.version>
-        <jackson-bom.version>3.1.9</jackson-bom.version>
+        <jackson-bom.version>3.3.0</jackson-bom.version>
+        <!-- EXPERIMENT: patched Blackbird with prebaked (STATIC) codecs, installed locally only; not an upstream release -->
+        <jackson-blackbird-aot.version>3.3.0-aot-poc</jackson-blackbird-aot.version>
         <jackson2-bom.version>2.21.9</jackson2-bom.version>
         <commons-logging-jboss-logging.version>2.0.0.Final</commons-logging-jboss-logging.version>
         <commons-lang3.version>3.22.0</commons-lang3.version>
@@ -384,6 +386,13 @@
                 <groupId>io.smallrye.certs</groupId>
                 <artifactId>smallrye-private-key-pem-parser</artifactId>
                 <version>${smallrye-certificate-generator.version}</version>
+            </dependency>
+
+            <!-- EXPERIMENT: declared before the Jackson BOM import so that it wins over the BOM's 3.3.0 -->
+            <dependency>
+                <groupId>tools.jackson.module</groupId>
+                <artifactId>jackson-module-blackbird</artifactId>
+                <version>${jackson-blackbird-aot.version}</version>
             </dependency>
 
             <!-- Jackson dependencies, imported as a BOM -->
