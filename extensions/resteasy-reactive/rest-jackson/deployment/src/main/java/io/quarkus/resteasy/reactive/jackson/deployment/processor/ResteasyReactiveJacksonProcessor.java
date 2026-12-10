@@ -55,7 +55,10 @@ import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.deployment.builditem.GeneratedClassBuildItem;
+import io.quarkus.deployment.builditem.GeneratedServiceProviderBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
+import io.quarkus.jackson.runtime.ConfigurationCustomizer;
+import io.quarkus.jackson.runtime.JacksonBuildTimeConfig;
 import io.quarkus.resteasy.reactive.common.deployment.JaxRsResourceIndexBuildItem;
 import io.quarkus.resteasy.reactive.common.deployment.QuarkusResteasyReactiveDotNames;
 import io.quarkus.resteasy.reactive.common.deployment.ResourceScanningResultBuildItem;
@@ -73,7 +76,7 @@ import io.quarkus.resteasy.reactive.jackson.runtime.security.SecurityCustomSeria
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.BasicServerJacksonMessageBodyWriter;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.FullyFeaturedServerJacksonMessageBodyReader;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.FullyFeaturedServerJacksonMessageBodyWriter;
-import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedSerializersRegister;
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.PrebakedBlackbirdCustomizer;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.ServerJacksonMessageBodyReader;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.vertx.VertxJsonArrayMessageBodyReader;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.vertx.VertxJsonArrayMessageBodyWriter;
@@ -93,6 +96,9 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.module.blackbird.CodecIndex;
+import tools.jackson.module.blackbird.StaticCodecGenerator;
 
 public class ResteasyReactiveJacksonProcessor {
 
@@ -384,62 +390,60 @@ public class ResteasyReactiveJacksonProcessor {
 
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
     public void handleEndpointParams(ResteasyReactiveResourceMethodEntriesBuildItem resourceMethodEntries,
-            JaxRsResourceIndexBuildItem jaxRsIndex, CombinedIndexBuildItem index,
-            List<ResponseTypeUnwrapperBuildItem> responseTypeUnwrappers,
-            ServiceRegistrar serviceRegistrar,
-            BuildProducer<GeneratedClassBuildItem> generatedClassBuildItemBuildProducer) {
+            CombinedIndexBuildItem index, List<ResponseTypeUnwrapperBuildItem> responseTypeUnwrappers,
+            JacksonBuildTimeConfig jacksonConfig,
+            BuildProducer<GeneratedClassBuildItem> generatedClasses,
+            BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders) throws ClassNotFoundException {
 
-        IndexView indexView = jaxRsIndex.getIndexView();
         Set<DotName> additionalUnwrapTypes = new HashSet<>();
         for (ResponseTypeUnwrapperBuildItem item : responseTypeUnwrappers) {
             additionalUnwrapTypes.add(item.getWrapperType());
         }
 
-        Map<String, Type> serializedTypes = new HashMap<>();
-        Map<String, Type> deserializedTypes = new HashMap<>();
-
+        Set<Type> roots = new HashSet<>();
         for (ResteasyReactiveResourceMethodEntriesBuildItem.Entry entry : resourceMethodEntries.getEntries()) {
             MethodInfo methodInfo = entry.getMethodInfo();
             Type effectiveReturnType = getEffectiveType(methodInfo.returnType(), additionalUnwrapTypes);
             if (effectiveReturnType != null) {
-                ClassInfo classInfo = indexView.getClassByName(effectiveReturnType.name());
-                if (classInfo != null && !classInfo.isEnum()) {
-                    serializedTypes.put(classInfo.name().toString(), effectiveReturnType);
-                }
+                roots.add(effectiveReturnType);
             }
-
             if (methodInfo.hasAnnotation(POST.class) || methodInfo.hasAnnotation(PUT.class)
                     || methodInfo.hasAnnotation(PATCH.class)) {
                 for (Type paramType : methodInfo.parameterTypes()) {
                     Type effectiveParamType = getEffectiveType(paramType, additionalUnwrapTypes);
                     if (effectiveParamType != null) {
-                        ClassInfo classInfo = indexView.getClassByName(effectiveParamType.name());
-                        if (classInfo != null) {
-                            deserializedTypes.put(classInfo.name().toString(), effectiveParamType);
-                        }
+                        roots.add(effectiveParamType);
                     }
                 }
             }
         }
 
-        List<String> generatedSerializers = serializedTypes.isEmpty() ? List.of()
-                : List.copyOf(new JacksonSerializerFactory(generatedClassBuildItemBuildProducer, index.getComputingIndex())
-                        .createFromTypes(serializedTypes.values()));
-        List<String> generatedDeserializers = deserializedTypes.isEmpty() ? List.of()
-                : List.copyOf(new JacksonDeserializerFactory(generatedClassBuildItemBuildProducer, index.getComputingIndex())
-                        .createFromTypes(deserializedTypes.values()));
-
-        if (!generatedSerializers.isEmpty() || !generatedDeserializers.isEmpty()) {
-            serviceRegistrar.forService("io.quarkus.resteasy.reactive.jackson.generated-serializers")
-                    .atPhase(Phase.STATIC_INIT)
-                    .onStart(ctx -> ResteasyReactiveServerJacksonRecorder.registerGeneratedSerializers(generatedSerializers,
-                            generatedDeserializers));
+        // Blackbird decides which of these get a prebaked codec, and the run-time mapper uses one only when it plans
+        // the bean like this build-time mapper; otherwise that bean is handled by stock Jackson.
+        ClassLoader tccl = Thread.currentThread().getContextClassLoader();
+        List<Class<?>> types = new ArrayList<>();
+        for (ClassInfo dto : new JacksonDtoDiscovery(index.getIndex()).discoverTypes(roots)) {
+            types.add(Class.forName(dto.name().toString(), false, tccl));
         }
+        JsonMapper.Builder buildTimeMapper = JsonMapper.builder();
+        new ConfigurationCustomizer(jacksonConfig, Optional::empty).customize(buildTimeMapper);
+        StaticCodecGenerator.Result codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types);
+        codecs.files().forEach((path, bytes) -> {
+            if (path.endsWith(".class")) {
+                String className = path.substring(0, path.length() - ".class".length()).replace('/', '.');
+                // application class: the codecs link the DTO classes
+                generatedClasses.produce(new GeneratedClassBuildItem(true, className, bytes));
+            }
+        });
+        // the only other file is the META-INF/services entry for the index, which Quarkus wants as a build item
+        generatedServiceProviders.produce(
+                new GeneratedServiceProviderBuildItem(CodecIndex.class.getName(), codecs.indexClassName()));
     }
 
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
     void unremovable(BuildProducer<AdditionalBeanBuildItem> additionalProducer) {
-        additionalProducer.produce(AdditionalBeanBuildItem.unremovableOf(GeneratedSerializersRegister.class));
+        // a separate step: producing beans from handleEndpointParams would be a build chain cycle
+        additionalProducer.produce(AdditionalBeanBuildItem.unremovableOf(PrebakedBlackbirdCustomizer.class));
     }
 
     @BuildStep
