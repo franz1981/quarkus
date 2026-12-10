@@ -53,7 +53,9 @@ public abstract class AbstractJacksonConfigPrebakedTest {
         String json = stock.writeValueAsString(Dto.sample());
         String body = RestAssured.given().contentType(ContentType.JSON).body(json).post("/config/echo")
                 .then().statusCode(200).extract().asString();
+        System.out.println("CONFIG-PREBAKED " + getClass().getSimpleName() + " body=" + body);
         assertThat(body).isEqualTo(stock.writeValueAsString(stock.readValue(json, Dto.class)));
+        checkBody(body);
 
         List<PrebakedCodecs.Lookup> lookups = prebakedCodecs().lookups().stream()
                 .filter(lookup -> lookup.beanClassName().equals(Dto.class.getName())
@@ -66,6 +68,10 @@ public abstract class AbstractJacksonConfigPrebakedTest {
                         Dto.class.getName() + "/" + CodecProvider.Direction.DESERIALIZER,
                         Item.class.getName() + "/" + CodecProvider.Direction.SERIALIZER,
                         Item.class.getName() + "/" + CodecProvider.Direction.DESERIALIZER);
+    }
+
+    /** A check of the body against the setting itself, not only against stock Jackson configured the same way. */
+    void checkBody(String body) {
     }
 
     private PrebakedCodecs prebakedCodecs() {
@@ -141,6 +147,11 @@ class SerializationInclusionPrebakedTest extends AbstractJacksonConfigPrebakedTe
 class PropertyNamingStrategyPrebakedTest extends AbstractJacksonConfigPrebakedTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     static final QuarkusExtensionTest TEST = withConfig("quarkus.jackson.property-naming-strategy", "SNAKE_CASE");
+
+    @Override
+    void checkBody(String body) {
+        assertThat(body).contains("\"first_name\":\"Ada\"").doesNotContain("firstName");
+    }
 }
 
 class DefaultViewInclusionPrebakedTest extends AbstractJacksonConfigPrebakedTest {
