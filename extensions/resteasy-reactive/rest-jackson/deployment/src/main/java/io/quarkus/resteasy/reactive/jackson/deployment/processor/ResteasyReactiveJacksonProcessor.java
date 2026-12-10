@@ -439,8 +439,15 @@ public class ResteasyReactiveJacksonProcessor {
         new ConfigurationCustomizer(jacksonConfig, JacksonBeanCreator.jacksonSupport(
                 JacksonProcessor.determinePropertyNamingStrategyClassName(jacksonConfig).orElse(null)))
                 .customize(buildTimeMapper);
-        StaticCodecGenerator.Result codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
-                (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(), reason));
+        StaticCodecGenerator.Result codecs;
+        try {
+            codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
+                    (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(), reason));
+        } catch (IllegalStateException e) {
+            // Blackbird throws only when this JDK cannot emit codecs; the message names its requirement
+            throw new IllegalStateException(
+                    "quarkus.rest.jackson.optimization.enable-reflection-free-serializers is enabled: " + e.getMessage(), e);
+        }
         codecs.files().forEach((path, bytes) -> {
             if (path.endsWith(".class")) {
                 String className = path.substring(0, path.length() - ".class".length()).replace('/', '.');
