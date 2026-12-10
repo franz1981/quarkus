@@ -41,11 +41,9 @@ import tools.jackson.databind.ser.std.ToStringSerializer;
 @TargetClass(OptionalHandlerFactory.class)
 final class Target_OptionalHandlerFactory {
 
+    // Jackson 3.3.0 removed CLASS_DOM_DOCUMENT; deleting a field that does not exist aborts the native build
     @Delete
     private static Class<?> CLASS_DOM_NODE;
-
-    @Delete
-    private static Class<?> CLASS_DOM_DOCUMENT;
 
     @Substitute
     public ValueSerializer<?> findSerializer(SerializationConfig config, JavaType type) {
