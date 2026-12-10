@@ -1,14 +1,11 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test;
 
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
 import java.time.LocalDate;
 import java.util.HashMap;
-import java.util.List;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -22,8 +19,11 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -42,8 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * When Jackson is asked to update an existing instance (e.g. with {@code ObjectMapper#readerForUpdating}, as typically
  * done to apply a JSON merge patch) it invokes {@code ValueDeserializer#deserialize(JsonParser, DeserializationContext, T)}.
- * The generated reflection-free deserializers used to inherit its default implementation, which ignores the provided
- * instance and creates a brand new one, so every property not present in the patch was lost.
+ * Updates must preserve the instance and any properties missing from the patch.
  */
 public class ReaderForUpdatingReflectionFreeTest {
 
@@ -53,23 +52,17 @@ public class ReaderForUpdatingReflectionFreeTest {
                     Address.class, Movie.class, Library.class, UpdateResource.class))
             .overrideConfigKey("quarkus.rest.jackson.optimization.enable-reflection-free-serializers", "true");
 
-    @Test
-    void generatedDeserializersAreUsed() {
-        for (String type : List.of("book", "array-book", "attributes", "shop", "movie")) {
-            RestAssured.get("/update/deserializer/" + type)
-                    .then()
-                    .statusCode(200)
-                    .body(endsWith("$quarkusjacksondeserializer"));
-        }
-        // Library is not a body parameter of any endpoint, so it is deserialized by Jackson
-        RestAssured.get("/update/deserializer/library")
+    @ParameterizedTest
+    @ValueSource(strings = { "book", "array-book", "attributes", "shop", "movie", "library" })
+    void jacksonOwnsRootDeserializers(String type) {
+        RestAssured.get("/update/deserializer/" + type)
                 .then()
                 .statusCode(200)
-                .body(not(endsWith("$quarkusjacksondeserializer")));
+                .body(Matchers.startsWith("tools.jackson.databind."));
     }
 
     @Test
-    void streamingDeserializerUpdatesOnlyGivenProperties() {
+    void patchPreservesOmittedProperties() {
         patch("book", "{\"pages\": 480}")
                 .body("pages", is(480))
                 .body("title", is("Booktitle"))
@@ -78,8 +71,7 @@ public class ReaderForUpdatingReflectionFreeTest {
     }
 
     @Test
-    void treeDeserializerUpdatesOnlyGivenProperties() {
-        // the @JsonUnwrapped field makes the generated deserializer use the tree-based approach
+    void patchUpdatesUnwrappedProperty() {
         patch("shop", "{\"address_city\": \"Rome\"}")
                 .body("name", is("Bookshop"))
                 .body("address_city", is("Rome"));
@@ -120,8 +112,7 @@ public class ReaderForUpdatingReflectionFreeTest {
 
     @Test
     void nestedMergedPropertyIsUpdatedInPlace() {
-        // Library is deserialized by Jackson, which delegates the update of its @JsonMerge field to the generated
-        // deserializer of Book
+        // @JsonMerge preserves the existing Book instance.
         patch("library", "{\"book\": {\"pages\": 480}}")
                 .header("same-nested-instance", is("true"))
                 .body("name", is("Central library"))
@@ -195,7 +186,7 @@ public class ReaderForUpdatingReflectionFreeTest {
         @Inject
         ObjectMapper objectMapper;
 
-        // the body parameters of these methods are what triggers the generation of the reflection-free deserializers
+        // The request body types are roots for build-time DTO discovery.
         @POST
         @Path("book")
         public Book create(Book book) {

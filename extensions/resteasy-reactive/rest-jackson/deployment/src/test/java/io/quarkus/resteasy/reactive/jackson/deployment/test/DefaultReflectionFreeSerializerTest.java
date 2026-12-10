@@ -35,7 +35,7 @@ public class DefaultReflectionFreeSerializerTest {
             });
 
     @Test
-    public void test() {
+    public void usesJacksonSerializerByDefault() {
         TestDto result = given()
                 .accept("application/json")
                 .get("/test")
@@ -43,7 +43,7 @@ public class DefaultReflectionFreeSerializerTest {
                 .statusCode(200)
                 .extract().body().as(TestDto.class);
 
-        assertThat(result.getStackTrace()).noneMatch(s -> s.contains("$quarkusjacksonserializer.serialize"))
+        assertThat(result.getStackTrace()).noneMatch(s -> s.contains("$quarkusjacksonaccessor."))
                 .anyMatch(s -> s.contains("BeanSerializer.serialize"));
     }
 
@@ -74,7 +74,7 @@ public class DefaultReflectionFreeSerializerTest {
 
         private List<String> computeStackTrace() {
             return StackWalker.getInstance()
-                    .walk(frames -> frames.limit(10)
+                    .walk(frames -> frames
                             .map(frame -> frame.getClassName() + "." + frame.getMethodName())
                             .collect(Collectors.toList()));
         }

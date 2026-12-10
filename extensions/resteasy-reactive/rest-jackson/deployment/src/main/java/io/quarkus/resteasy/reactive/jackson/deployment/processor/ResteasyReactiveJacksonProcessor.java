@@ -18,9 +18,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 import jakarta.inject.Singleton;
-import jakarta.ws.rs.PATCH;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.RuntimeType;
 import jakarta.ws.rs.core.Cookie;
@@ -50,12 +47,18 @@ import io.quarkus.core.deployment.service.ServiceRegistrar;
 import io.quarkus.deployment.Capabilities;
 import io.quarkus.deployment.Capability;
 import io.quarkus.deployment.Feature;
+import io.quarkus.deployment.GeneratedClassGizmo2Adaptor;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.deployment.builditem.GeneratedClassBuildItem;
+import io.quarkus.deployment.builditem.GeneratedResourceBuildItem;
+import io.quarkus.deployment.builditem.GeneratedServiceProviderBuildItem;
+import io.quarkus.deployment.builditem.nativeimage.ConstantBootstrapBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
+import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassConditionBuildItem;
+import io.quarkus.deployment.builditem.nativeimage.ReflectiveMethodBuildItem;
 import io.quarkus.resteasy.reactive.common.deployment.JaxRsResourceIndexBuildItem;
 import io.quarkus.resteasy.reactive.common.deployment.QuarkusResteasyReactiveDotNames;
 import io.quarkus.resteasy.reactive.common.deployment.ResourceScanningResultBuildItem;
@@ -73,7 +76,7 @@ import io.quarkus.resteasy.reactive.jackson.runtime.security.SecurityCustomSeria
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.BasicServerJacksonMessageBodyWriter;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.FullyFeaturedServerJacksonMessageBodyReader;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.FullyFeaturedServerJacksonMessageBodyWriter;
-import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedSerializersRegister;
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessorRegister;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.ServerJacksonMessageBodyReader;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.vertx.VertxJsonArrayMessageBodyReader;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.vertx.VertxJsonArrayMessageBodyWriter;
@@ -382,64 +385,94 @@ public class ResteasyReactiveJacksonProcessor {
         }
     }
 
+    @BuildStep(onlyIf = { JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class,
+            NativeJacksonAccessBuildItem.Enabled.class })
+    NativeJacksonAccessBuildItem nativeJacksonAccess(List<ReflectiveClassBuildItem> registrations,
+            List<ReflectiveClassConditionBuildItem> conditions) {
+        Set<String> classes = new HashSet<>();
+        for (var registration : registrations) {
+            if (!registration.isWeak() && registration.isMethods() && registration.isFields()
+                    && registration.isConstructors()) {
+                classes.addAll(registration.getClassNames());
+            }
+        }
+        // A weak entry can make the native registration conditional even when a separate entry adds more members.
+        for (var registration : registrations) {
+            if (registration.isWeak()) {
+                classes.removeAll(registration.getClassNames());
+            }
+        }
+        for (var condition : conditions) {
+            classes.remove(condition.getClassName());
+        }
+        return new NativeJacksonAccessBuildItem(classes);
+    }
+
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
     public void handleEndpointParams(ResteasyReactiveResourceMethodEntriesBuildItem resourceMethodEntries,
-            JaxRsResourceIndexBuildItem jaxRsIndex, CombinedIndexBuildItem index,
+            CombinedIndexBuildItem index,
             List<ResponseTypeUnwrapperBuildItem> responseTypeUnwrappers,
             ServiceRegistrar serviceRegistrar,
-            BuildProducer<GeneratedClassBuildItem> generatedClassBuildItemBuildProducer) {
+            BuildProducer<GeneratedResourceBuildItem> generatedResources,
+            BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
+            BuildProducer<ConstantBootstrapBuildItem> constantBootstraps,
+            Optional<NativeJacksonAccessBuildItem> nativeAccess,
+            BuildProducer<ReflectiveMethodBuildItem> reflectiveMethods,
+            BuildProducer<GeneratedClassBuildItem> generatedClasses) {
 
-        IndexView indexView = jaxRsIndex.getIndexView();
         Set<DotName> additionalUnwrapTypes = new HashSet<>();
         for (ResponseTypeUnwrapperBuildItem item : responseTypeUnwrappers) {
             additionalUnwrapTypes.add(item.getWrapperType());
         }
 
-        Map<String, Type> serializedTypes = new HashMap<>();
-        Map<String, Type> deserializedTypes = new HashMap<>();
-
-        for (ResteasyReactiveResourceMethodEntriesBuildItem.Entry entry : resourceMethodEntries.getEntries()) {
-            MethodInfo methodInfo = entry.getMethodInfo();
-            Type effectiveReturnType = getEffectiveType(methodInfo.returnType(), additionalUnwrapTypes);
-            if (effectiveReturnType != null) {
-                ClassInfo classInfo = indexView.getClassByName(effectiveReturnType.name());
-                if (classInfo != null && !classInfo.isEnum()) {
-                    serializedTypes.put(classInfo.name().toString(), effectiveReturnType);
-                }
+        Set<Type> roots = new HashSet<>();
+        for (var entry : resourceMethodEntries.getEntries()) {
+            MethodInfo method = entry.getMethodInfo();
+            Type response = getEffectiveType(method.returnType(), additionalUnwrapTypes);
+            if (response != null) {
+                roots.add(response);
             }
-
-            if (methodInfo.hasAnnotation(POST.class) || methodInfo.hasAnnotation(PUT.class)
-                    || methodInfo.hasAnnotation(PATCH.class)) {
-                for (Type paramType : methodInfo.parameterTypes()) {
-                    Type effectiveParamType = getEffectiveType(paramType, additionalUnwrapTypes);
-                    if (effectiveParamType != null) {
-                        ClassInfo classInfo = indexView.getClassByName(effectiveParamType.name());
-                        if (classInfo != null) {
-                            deserializedTypes.put(classInfo.name().toString(), effectiveParamType);
-                        }
+            var resource = entry.getResourceMethod();
+            var parameters = resource.getParameters();
+            for (int i = 0; i < parameters.length; i++) {
+                boolean payload = switch (parameters[i].parameterType) {
+                    case BODY, FORM, MULTI_PART_FORM -> true;
+                    case BEAN -> resource.isFormParamRequired();
+                    default -> false;
+                };
+                if (payload) {
+                    Type request = getEffectiveType(method.parameterType(i), additionalUnwrapTypes);
+                    if (request != null) {
+                        roots.add(request);
                     }
                 }
             }
         }
 
-        List<String> generatedSerializers = serializedTypes.isEmpty() ? List.of()
-                : List.copyOf(new JacksonSerializerFactory(generatedClassBuildItemBuildProducer, index.getComputingIndex())
-                        .createFromTypes(serializedTypes.values()));
-        List<String> generatedDeserializers = deserializedTypes.isEmpty() ? List.of()
-                : List.copyOf(new JacksonDeserializerFactory(generatedClassBuildItemBuildProducer, index.getComputingIndex())
-                        .createFromTypes(deserializedTypes.values()));
-
-        if (!generatedSerializers.isEmpty() || !generatedDeserializers.isEmpty()) {
-            serviceRegistrar.forService("io.quarkus.resteasy.reactive.jackson.generated-serializers")
+        var output = new GeneratedClassGizmo2Adaptor(generatedClasses, generatedResources, generatedServiceProviders,
+                constantBootstraps, true);
+        var candidates = new JacksonDtoDiscovery(index.getIndex()).discoverTypes(roots);
+        var factory = nativeAccess.isPresent()
+                ? new JacksonPropertyAccessorFactory(output, index.getComputingIndex(), nativeAccess.get())
+                : new JacksonPropertyAccessorFactory(output, index.getComputingIndex());
+        List<String> beans = factory.generateAccessors(candidates);
+        if (!beans.isEmpty()) {
+            List<String> accessors = beans.stream().map(bean -> bean + JacksonPropertyAccessorFactory.SUFFIX).toList();
+            for (String accessor : accessors) {
+                reflectiveMethods.produce(new ReflectiveMethodBuildItem(getClass().getName(), accessor, "<init>", Class.class));
+            }
+            serviceRegistrar.forService("io.quarkus.resteasy.reactive.jackson.generated-accessors")
                     .atPhase(Phase.STATIC_INIT)
-                    .onStart(ctx -> ResteasyReactiveServerJacksonRecorder.registerGeneratedSerializers(generatedSerializers,
-                            generatedDeserializers));
+                    .onStart(ctx -> {
+                        GeneratedPropertyAccessorRegister.setPropertyAccessors(accessors, beans);
+                        ctx.onStop(GeneratedPropertyAccessorRegister::clear);
+                    });
         }
     }
 
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
     void unremovable(BuildProducer<AdditionalBeanBuildItem> additionalProducer) {
-        additionalProducer.produce(AdditionalBeanBuildItem.unremovableOf(GeneratedSerializersRegister.class));
+        additionalProducer.produce(AdditionalBeanBuildItem.unremovableOf(GeneratedPropertyAccessorRegister.class));
     }
 
     @BuildStep

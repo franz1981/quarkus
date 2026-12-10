@@ -6,7 +6,6 @@ import static org.hamcrest.Matchers.is;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.logging.Level;
 
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -19,13 +18,11 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessor;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
 
-/**
- * A DTO with so many properties that the generated serializer exceeds the ASM frame computation limit must not
- * break the build: the reflection-based serializer is used for it.
- */
+/** Checks that large endpoint DTOs can still be processed when the optimization is enabled. */
 public class LargeDtoReflectionFreeTest {
 
     @RegisterExtension
@@ -40,10 +37,14 @@ public class LargeDtoReflectionFreeTest {
                                             "quarkus.rest.jackson.optimization.enable-reflection-free-serializers=true\n"),
                                     "application.properties");
                 }
-            })
-            .setLogRecordPredicate(record -> record.getLevel().equals(Level.WARNING)
-                    && record.getMessage().contains("because it is too large"))
-            .assertLogRecords(records -> assertThat(records).hasSize(1));
+            });
+
+    @Test
+    public void generatesAnAccessorForTheLargeDto() throws ClassNotFoundException {
+        var accessor = Class.forName(Large.class.getName() + "$quarkusjacksonaccessor", false, Large.class.getClassLoader());
+        assertThat(accessor).isAssignableTo(
+                GeneratedPropertyAccessor.class);
+    }
 
     @Test
     public void testLargeDto() {

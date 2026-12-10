@@ -27,10 +27,7 @@ import tools.jackson.databind.exc.MismatchedInputException;
 /**
  * Reproducer for https://github.com/quarkusio/quarkus/issues/55255
  *
- * With reflection-free serializers enabled the generated deserialiser throws a plain
- * {@code JsonMappingException} for unknown fields instead of {@code UnrecognizedPropertyException}
- * (a subtype of {@code MismatchedInputException}), bypassing custom exception mappers that target
- * {@code MismatchedInputException}.
+ * Unknown properties must reach the application exception mapper for {@code MismatchedInputException}.
  */
 public class UnknownFieldCustomExceptionMapperTest {
 

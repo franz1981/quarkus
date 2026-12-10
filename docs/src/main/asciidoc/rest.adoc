@@ -1743,14 +1743,9 @@ inside the `create` method, `user` would only contain the value of `name` while 
 
 ===== Reflection-free Jackson serialization and deserialization
 
-By default, Jackson uses reflection to convert objects to and from JSON.
-However, {project-name} follows a build-time optimization philosophy.
-To align with this approach, configure your application to minimize reflection by using the link:https://quarkus.io/extensions/io.quarkus/quarkus-rest-jackson[`quarkus-rest-jackson`] extension.
+The link:https://quarkus.io/extensions/io.quarkus/quarkus-rest-jackson[`quarkus-rest-jackson`] extension can generate direct property access for endpoint DTOs.
 
 This feature is introduced as a Technology Preview and is disabled by default.
-
-By eliminating reliance on reflection during deserialization, applications can achieve better performance and reduced memory consumption, particularly for native applications where reflection can introduce overhead.
-If you implement this feature, run tests to assess its effect on your applications.
 
 To enable this feature, set the <<quarkus-rest-jackson_quarkus-rest-jackson-optimization-enable-reflection-free-serializers,`quarkus.rest.jackson.optimization.enable-reflection-free-serializers`>> configuration property to `true`:
 
@@ -1758,13 +1753,65 @@ To enable this feature, set the <<quarkus-rest-jackson_quarkus-rest-jackson-opti
 
 Setting this property applies reflection-free optimization to deserialization and serialization.
 
-When enabled, {project-name} generates `StdSerializer` and `StdDeserializer` implementations at build time for each class requiring JSON conversion. The application then processes objects returned by REST endpoints using these generated serializers and deserializers, eliminating reliance on reflection and improving performance.
+When enabled, {project-name} generates property accessors at build time for eligible public DTOs discovered from server endpoints.
+Discovery follows endpoint payload signatures, including nested generic arguments, arrays and permitted subclasses of sealed types, within the application index.
+Jackson handles DTOs from unindexed dependencies. To make such DTOs eligible for generated access, xref:cdi-reference.adoc#how-to-generate-a-jandex-index[index the dependency].
+When building a native executable, {project-name} generates access only for declarations already unconditionally registered for reflective access to methods, fields and constructors.
+REST registers ordinary endpoint DTOs automatically. A type encountered only through an ignored member can remain unregistered, so its methods do not pull optional dependencies into the native executable.
+At startup, {project-name} skips an accessor when loading its DTO reveals a missing superclass or a binary-incompatible superclass or interface. Other DTOs remain eligible.
+On the class path, a DTO in a sealed JAR package also uses Jackson's ordinary access because the generated accessor lives in another JAR.
+For a DTO annotated with `@JsonAutoDetect`, Jackson can use generated access for a selected public member and its ordinary handler for a private one.
+When Jackson builds a serializer or deserializer, it first selects the properties using the mapper's configuration, including mix-ins.
+For each ordinary property, {project-name} checks whether an accessor exists for the bean and covers the exact field or method Jackson selected, with a compatible type.
+A match installs generated access for that read or write. A miss leaves Jackson's original property handler in place.
+This decision can differ between reading and writing the same property.
 
-Developers can further customize JSON processing by implementing the `JsonMapperBuilderCustomizer` interface. This interface allows fine-grained control over the `JsonMapper.Builder`, enabling the registration of custom serializers and deserializers while ensuring compatibility with the reflection-free optimization. If additional configuration is needed, implement a `JsonMapperBuilderCustomizer` bean and register any necessary modules or settings.
+For example, suppose a bean has both `setValue(Number)` and `setValue(Integer)`, and {project-name} generated access only for the first overload.
+If a mix-in selects the second overload, Jackson calls `setValue(Integer)` directly through its own property handler.
+A missing accessor is an expected outcome. If the selected setter itself throws, Jackson reports the failure and the setter runs only once.
+
+If a module installs a Jackson serializer modifier, {project-name} leaves all property writers on that mapper to Jackson and its modules.
+A deserializer modifier similarly leaves setters and bean construction to Jackson for all reads.
+The other direction remains eligible. A module that registers only value serializers or deserializers leaves generated access eligible.
+Supplying a custom context or factory can disable generated access for that direction. This includes a serializer factory configured directly on the builder before {project-name} customizes it.
+
+For a DTO with a generated accessor, Jackson also selects how to create the bean.
+{project-name} can invoke a public no-argument constructor or a public static no-argument factory declared by the DTO and returning that DTO type.
+When Jackson selects that exact member as its standard default creator, the deserializer stores its index.
+A generated switch shared by the application uses the index to invoke the selected creator.
+If a Jackson module subsequently changes the default creator, Jackson invokes the replacement.
+For DTOs in named Java modules, this optimization requires an unconditionally exported package.
+Jackson handles other creator signatures, non-public creators, records, property-based and delegating creators, and custom value instantiators.
+An exception thrown by a generated creator goes through Jackson's usual instantiation problem handler.
+
+Eligible primitive properties can receive values directly from the parser when Jackson uses its standard deserializer and the reader has no active view.
+The input must be a JSON integer for `byte`, `short`, `int`, or `long`, a JSON boolean for `boolean`, a floating-point token such as `7.0` for `float` or `double`, or a string containing one UTF-16 code unit for `char`.
+The direct `char` read uses Jackson's built-in JSON parsers. Jackson handles `char` conversion for other parsers, including parser decorators.
+Jackson's original property handles conversion and assignment for other input, including JSON `null`, quoted input for numeric properties, and strings of other lengths for `char`.
+For example, the integer token `7` for a `double` property follows the mapper's integer-to-floating-point coercion policy.
+When a primitive property has a custom value deserializer, Jackson's original property handles conversion and assignment.
+
+Common cases that use Jackson's own access include:
+
+* DTOs used only by a REST client and otherwise undiscovered during the build.
+* Non-public members, setter-only properties without a corresponding reader, and setters that return a value.
+* Setters on records. Jackson buffers setter values it encounters before calling the record constructor.
+* Setters and writable fields whose erased value type (or array element type) is non-public or unavailable in the build index. Reading the same property can still use generated access.
+* DTOs with more than 2,000 eligible properties. The cap bounds the size of the generated accessor class and its property access methods.
+* Properties of the boxed type `Character`.
+* Specialized property handlers, such as the writer for `@JsonUnwrapped`.
+
+Jackson still inspects annotations, mix-ins, method signatures and class hierarchies when it builds or contextualizes a serializer or deserializer.
+This includes discovering subtype annotations when polymorphic type handling is enabled.
+During conversion, Jackson can also invoke methods such as an annotated any-getter, any-setter or value method through its own access mechanisms.
+Jackson can instantiate annotation-selected handlers such as converters and type ID resolvers reflectively, depending on how the mapper supplies those handlers.
+These operations remain part of the reflection requirements of the application.
+
+Developers can customize the mapper by implementing the `JsonMapperBuilderCustomizer` interface and registering modules or settings on the `JsonMapper.Builder`.
 
 [NOTE]
 ====
-Reflection-free serializers are not compatible with Kotlin classes, since they break Kotlin-specific features such as default parameter values and non-null type enforcement. As a result, reflection-free serializers are not generated for Kotlin classes.
+Kotlin classes use Jackson’s configured Kotlin support. {project-name} skips accessor generation for them.
 ====
 
 ===== Completely customized per method serialization/deserialization
