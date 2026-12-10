@@ -58,7 +58,9 @@ import io.quarkus.deployment.builditem.GeneratedClassBuildItem;
 import io.quarkus.deployment.builditem.GeneratedServiceProviderBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ServiceProviderBuildItem;
+import io.quarkus.jackson.deployment.JacksonProcessor;
 import io.quarkus.jackson.runtime.ConfigurationCustomizer;
+import io.quarkus.jackson.runtime.JacksonBeanCreator;
 import io.quarkus.jackson.runtime.JacksonBuildTimeConfig;
 import io.quarkus.resteasy.reactive.common.deployment.JaxRsResourceIndexBuildItem;
 import io.quarkus.resteasy.reactive.common.deployment.QuarkusResteasyReactiveDotNames;
@@ -432,8 +434,11 @@ public class ResteasyReactiveJacksonProcessor {
                 log.debug("Blackbird gets no type " + dto.name() + ": it cannot be loaded at build time: " + e);
             }
         }
+        // the run-time ConfigurationCustomizer, with the same build-time configuration (naming strategy included)
         JsonMapper.Builder buildTimeMapper = JsonMapper.builder();
-        new ConfigurationCustomizer(jacksonConfig, Optional::empty).customize(buildTimeMapper);
+        new ConfigurationCustomizer(jacksonConfig, JacksonBeanCreator.jacksonSupport(
+                JacksonProcessor.determinePropertyNamingStrategyClassName(jacksonConfig).orElse(null)))
+                .customize(buildTimeMapper);
         StaticCodecGenerator.Result codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
                 (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(), reason));
         codecs.files().forEach((path, bytes) -> {

@@ -518,7 +518,8 @@ public class JacksonProcessor {
                 .done();
     }
 
-    private Optional<String> determinePropertyNamingStrategyClassName(JacksonBuildTimeConfig jacksonBuildTimeConfig) {
+    /** The class name of the configured property naming strategy, validated; also used to configure build-time mappers. */
+    public static Optional<String> determinePropertyNamingStrategyClassName(JacksonBuildTimeConfig jacksonBuildTimeConfig) {
         if (jacksonBuildTimeConfig.propertyNamingStrategy().isEmpty()) {
             return Optional.empty();
         }
