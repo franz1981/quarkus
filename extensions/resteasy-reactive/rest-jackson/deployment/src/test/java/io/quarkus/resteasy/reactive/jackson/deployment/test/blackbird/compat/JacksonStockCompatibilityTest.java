@@ -765,7 +765,8 @@ public class JacksonStockCompatibilityTest {
         return StackWalker.getInstance().walk(frames -> frames
                 .filter(frame -> frame.getClassName().equals(JacksonStockCompatibilityTest.class.getName()))
                 .map(StackWalker.StackFrame::getMethodName)
-                .filter(name -> !name.equals("compareWithDatabind") && !name.startsWith("lambda$"))
+                .filter(name -> !name.equals("testName") && !name.equals("compareWithDatabind")
+                        && !name.startsWith("lambda$"))
                 .findFirst()).orElse("?");
     }
 
