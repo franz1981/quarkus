@@ -15,7 +15,9 @@ import io.smallrye.config.WithDefault;
 public interface JacksonOptimizationConfig {
 
     /**
-     * Enable build time generation of reflection-free Jackson serializers.
+     * Enable Jackson Blackbird codecs generated at build time for the classes serialized and deserialized by REST
+     * endpoints. Blackbird decides which beans get a codec; a bean whose run-time mapper configuration differs from
+     * the build-time one is handled by stock Jackson.
      */
     @WithDefault("false")
     boolean enableReflectionFreeSerializers();

@@ -43,7 +43,7 @@ public class DefaultReflectionFreeSerializerTest {
                 .statusCode(200)
                 .extract().body().as(TestDto.class);
 
-        assertThat(result.getStackTrace()).noneMatch(s -> s.contains("$quarkusjacksonserializer.serialize"))
+        assertThat(result.getStackTrace()).noneMatch(s -> s.contains("tools.jackson.module.blackbird.generated."))
                 .anyMatch(s -> s.contains("BeanSerializer.serialize"));
     }
 

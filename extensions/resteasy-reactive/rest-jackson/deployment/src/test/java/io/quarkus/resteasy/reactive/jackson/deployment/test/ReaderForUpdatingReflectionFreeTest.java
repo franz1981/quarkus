@@ -1,10 +1,10 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test;
 
+import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
 
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -42,10 +42,12 @@ import tools.jackson.databind.ObjectMapper;
  *
  * When Jackson is asked to update an existing instance (e.g. with {@code ObjectMapper#readerForUpdating}, as typically
  * done to apply a JSON merge patch) it invokes {@code ValueDeserializer#deserialize(JsonParser, DeserializationContext, T)}.
- * The generated reflection-free deserializers used to inherit its default implementation, which ignores the provided
- * instance and creates a brand new one, so every property not present in the patch was lost.
+ * A deserializer that ignores the provided instance and creates a brand new one (as the previous generated
+ * reflection-free deserializers did) loses every property not present in the patch.
  */
 public class ReaderForUpdatingReflectionFreeTest {
+
+    private static final String PREBAKED = "tools.jackson.module.blackbird.generated.BBReader_";
 
     @RegisterExtension
     static QuarkusExtensionTest test = new QuarkusExtensionTest()
@@ -54,18 +56,19 @@ public class ReaderForUpdatingReflectionFreeTest {
             .overrideConfigKey("quarkus.rest.jackson.optimization.enable-reflection-free-serializers", "true");
 
     @Test
-    void generatedDeserializersAreUsed() {
-        for (String type : List.of("book", "array-book", "attributes", "shop", "movie")) {
+    void bookDeserializerIsPrebakedAndTheOthersArePrebakedOrStock() {
+        // Positive control: the update tests below run through a prebaked Blackbird reader at least for Book.
+        RestAssured.get("/update/deserializer/book")
+                .then()
+                .statusCode(200)
+                .body(startsWith(PREBAKED));
+        // Blackbird decides for the other types; whatever it decides, the deserializer is its own or stock Jackson's.
+        for (String type : List.of("array-book", "attributes", "shop", "movie", "library")) {
             RestAssured.get("/update/deserializer/" + type)
                     .then()
                     .statusCode(200)
-                    .body(endsWith("$quarkusjacksondeserializer"));
+                    .body(anyOf(startsWith(PREBAKED), startsWith("tools.jackson.databind.")));
         }
-        // Library is not a body parameter of any endpoint, so it is deserialized by Jackson
-        RestAssured.get("/update/deserializer/library")
-                .then()
-                .statusCode(200)
-                .body(not(endsWith("$quarkusjacksondeserializer")));
     }
 
     @Test

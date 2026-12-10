@@ -1,12 +1,10 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.logging.Level;
 
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -23,8 +21,8 @@ import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
 
 /**
- * A DTO with so many properties that the generated serializer exceeds the ASM frame computation limit must not
- * break the build: the reflection-based serializer is used for it.
+ * A DTO with so many properties that a generated codec would be too large must not break the build, and must still be
+ * serialized like stock Jackson does.
  */
 public class LargeDtoReflectionFreeTest {
 
@@ -40,10 +38,7 @@ public class LargeDtoReflectionFreeTest {
                                             "quarkus.rest.jackson.optimization.enable-reflection-free-serializers=true\n"),
                                     "application.properties");
                 }
-            })
-            .setLogRecordPredicate(record -> record.getLevel().equals(Level.WARNING)
-                    && record.getMessage().contains("because it is too large"))
-            .assertLogRecords(records -> assertThat(records).hasSize(1));
+            });
 
     @Test
     public void testLargeDto() {
