@@ -77,7 +77,7 @@ final class JacksonDtoDiscovery {
         if (bean == null || bean.isEnum() || bean.isAnnotation() || bean.hasDeclaredAnnotation(KOTLIN_METADATA)) {
             return;
         }
-        if (Modifier.isPublic(bean.flags()) && !bean.isAbstract() && !bean.isInterface()) {
+        if (!bean.isAbstract() && !bean.isInterface()) {
             candidates.add(bean);
         }
         pending.add(bean);
