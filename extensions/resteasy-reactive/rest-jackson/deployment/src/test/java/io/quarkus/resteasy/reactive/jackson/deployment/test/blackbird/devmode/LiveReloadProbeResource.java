@@ -36,6 +36,9 @@ public class LiveReloadProbeResource {
     // a JDK-owned map shared by every application instance of the JVM, holding only weak references
     private static final String LOADER_KEY = "prebaked-live-reload-loader@";
 
+    // the mode and restart of each recorded loader, as a String (holds no reference to the loader)
+    private static final String NAME_KEY = "prebaked-live-reload-name@";
+
     static volatile LiveReloadProbeDto last;
 
     @Inject
@@ -126,8 +129,56 @@ public class LiveReloadProbeResource {
         }
         Collections.sort(earlier);
         line(report, "earlier.loaders", earlier.toString());
+        line(report, "foreign.threads", foreignThreads(appLoader).toString());
+        dumpHeapOnce(codecs == null ? "prebaked " : "stock ");
         System.getProperties().putIfAbsent(ownKey, new WeakReference<>(appLoader));
+        System.getProperties().putIfAbsent(NAME_KEY + Integer.toHexString(System.identityHashCode(appLoader)),
+                (codecs == null ? "stock " : "prebaked ") + describe(appLoader).replaceAll(".*(restart no:\\d+).*", "$1"));
         return report.toString();
+    }
+
+    // diagnostic: live threads whose class or context class loader is a Quarkus class loader not of this application
+    private static List<String> foreignThreads(ClassLoader appLoader) {
+        java.util.Set<ClassLoader> own = new java.util.HashSet<>();
+        for (ClassLoader loader = appLoader; loader != null; loader = loader.getParent()) {
+            own.add(loader);
+        }
+        List<String> threads = new ArrayList<>();
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            ClassLoader classLoader = thread.getClass().getClassLoader();
+            ClassLoader tccl = thread.getContextClassLoader();
+            if ((isQuarkus(classLoader) && !own.contains(classLoader)) || (isQuarkus(tccl) && !own.contains(tccl))) {
+                threads.add(thread.getName() + " " + thread.getState() + " class.loader=" + classLoader + " tccl=" + tccl);
+            }
+        }
+        Collections.sort(threads);
+        return threads;
+    }
+
+    private static boolean isQuarkus(ClassLoader loader) {
+        return loader != null && loader.getClass().getName().contains("QuarkusClassLoader");
+    }
+
+    // diagnostic: one heap dump per JVM, the first time a loader recorded by the other mode is still alive
+    private static void dumpHeapOnce(String otherMode) throws Exception {
+        String dir = System.getProperty("loadercheck.heapdump.dir");
+        if (dir == null || System.getProperties().containsKey("loadercheck.dumped")) {
+            return;
+        }
+        for (Map.Entry<Object, Object> entry : new ArrayList<>(System.getProperties().entrySet())) {
+            if (entry.getKey() instanceof String key && key.startsWith(LOADER_KEY)
+                    && entry.getValue() instanceof WeakReference<?> reference && reference.get() != null
+                    && System.getProperties().get(NAME_KEY + key.substring(LOADER_KEY.length())) instanceof String name
+                    && name.startsWith(otherMode)) {
+                System.getProperties().put("loadercheck.dumped", "true");
+                java.nio.file.Path dump = java.nio.file.Path.of(dir, "in-app-" + ProcessHandle.current().pid() + ".hprof");
+                java.nio.file.Files.createDirectories(dump.getParent());
+                java.lang.management.ManagementFactory
+                        .getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class).dumpHeap(dump.toString(), true);
+                System.out.println("LOADER-CHECK in-app heap dump " + dump + " (alive: " + name + ")");
+                return;
+            }
+        }
     }
 
     private JsonMapper stockMapper() {
