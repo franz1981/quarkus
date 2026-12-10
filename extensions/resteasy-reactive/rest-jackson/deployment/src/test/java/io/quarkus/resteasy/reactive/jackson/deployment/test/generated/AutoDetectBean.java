@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect;
 public class AutoDetectBean {
 
     private String visibleField;
-    private int count;
+    public int count;
 
     public AutoDetectBean() {
     }

@@ -26,8 +26,8 @@ public class NestedParameterizedTypeResource {
     }
 
     /**
-     * Each field nests a parameterized type inside another parameterized type, so the generated
-     * deserializer must preserve both levels of generics. The endpoints below dereference the
+     * Each field nests a parameterized type inside another parameterized type, so Jackson
+     * must preserve both levels of generics. The endpoints below dereference the
      * innermost element as a {@code ServiceStatus}, which is where a lost type argument surfaces
      * as a {@code ClassCastException} on a {@code LinkedHashMap}.
      */

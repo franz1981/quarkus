@@ -6,8 +6,8 @@ import static org.hamcrest.Matchers.is;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.logging.Level;
 
+import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -21,11 +21,9 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
+import tools.jackson.databind.ObjectMapper;
 
-/**
- * A DTO with so many properties that the generated serializer exceeds the ASM frame computation limit must not
- * break the build: the reflection-based serializer is used for it.
- */
+/** Checks that large endpoint DTOs can still be processed when the optimization is enabled. */
 public class LargeDtoReflectionFreeTest {
 
     @RegisterExtension
@@ -40,10 +38,19 @@ public class LargeDtoReflectionFreeTest {
                                             "quarkus.rest.jackson.optimization.enable-reflection-free-serializers=true\n"),
                                     "application.properties");
                 }
-            })
-            .setLogRecordPredicate(record -> record.getLevel().equals(Level.WARNING)
-                    && record.getMessage().contains("because it is too large"))
-            .assertLogRecords(records -> assertThat(records).hasSize(1));
+            });
+
+    @Inject
+    ObjectMapper mapper;
+
+    @Test
+    public void bindsGeneratedAccessForTheLargeDto() {
+        var writer = mapper._serializationContext().findRootValueSerializer(Large.class).properties();
+        assertThat(writer).toIterable().anySatisfy(p -> {
+            assertThat(p.getName()).isEqualTo("p599");
+            assertThat(p.getClass().getName()).contains("GeneratedPropertyWriters");
+        });
+    }
 
     @Test
     public void testLargeDto() {

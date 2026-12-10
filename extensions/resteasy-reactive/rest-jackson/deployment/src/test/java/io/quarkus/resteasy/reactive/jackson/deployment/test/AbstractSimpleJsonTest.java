@@ -1509,8 +1509,7 @@ public abstract class AbstractSimpleJsonTest {
 
     @Test
     void testJsonCreatorWithPolymorphicProperty() {
-        // A @JsonCreator parameter with a polymorphic (@JsonTypeInfo) type cannot be handled by the
-        // generated reflection-free deserializer and must fall back to the reflection-based one
+        // Jackson resolves the polymorphic type of the @JsonCreator parameter.
         RestAssured
                 .with()
                 .body("{\"item\":{\"type\":\"type_a\",\"value\":\"hello\"}}")

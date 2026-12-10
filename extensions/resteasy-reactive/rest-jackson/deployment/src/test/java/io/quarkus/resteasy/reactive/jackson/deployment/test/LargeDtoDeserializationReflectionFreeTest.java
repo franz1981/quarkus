@@ -6,8 +6,8 @@ import static org.hamcrest.Matchers.is;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.logging.Level;
 
+import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -22,11 +22,11 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.PropertyName;
+import tools.jackson.databind.deser.bean.BeanDeserializerBase;
 
-/**
- * A DTO with so many properties that the generated code exceeds the ASM frame computation limit must not
- * break the build: the reflection-based deserialization is used for it.
- */
+/** Checks that large endpoint DTOs can still be processed when the optimization is enabled. */
 public class LargeDtoDeserializationReflectionFreeTest {
 
     @RegisterExtension
@@ -41,10 +41,18 @@ public class LargeDtoDeserializationReflectionFreeTest {
                                             "quarkus.rest.jackson.optimization.enable-reflection-free-serializers=true\n"),
                                     "application.properties");
                 }
-            })
-            .setLogRecordPredicate(record -> record.getLevel().equals(Level.WARNING)
-                    && record.getMessage().contains("because it is too large"))
-            .assertLogRecords(records -> assertThat(records).hasSize(1));
+            });
+
+    @Inject
+    ObjectMapper mapper;
+
+    @Test
+    public void bindsGeneratedAccessForTheLargeDto() {
+        var deserializer = (BeanDeserializerBase) mapper._deserializationContext()
+                .findRootValueDeserializer(mapper.constructType(Large.class));
+        var setter = deserializer.findProperty(PropertyName.construct("p299"));
+        assertThat(setter.getClass().getName()).contains("GeneratedSettableProperties");
+    }
 
     @Test
     public void testLargeDtoDeserialization() {

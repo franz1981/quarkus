@@ -2,16 +2,12 @@ package io.quarkus.resteasy.reactive.jackson.runtime;
 
 import java.lang.reflect.Type;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 
-import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedSerializersRegister;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.ObjectWriter;
-import tools.jackson.databind.deser.std.StdDeserializer;
-import tools.jackson.databind.ser.std.StdSerializer;
 
 public final class ResteasyReactiveServerJacksonRecorder {
 
@@ -30,16 +26,6 @@ public final class ResteasyReactiveServerJacksonRecorder {
         jsonViewMap.clear();
         customSerializationMap.clear();
         customDeserializationMap.clear();
-    }
-
-    @SuppressWarnings({ "unchecked", "rawtypes" })
-    public static void registerGeneratedSerializers(List<String> serializers, List<String> deserializers) {
-        for (String className : serializers) {
-            GeneratedSerializersRegister.addSerializer((Class<? extends StdSerializer>) loadClass(className));
-        }
-        for (String className : deserializers) {
-            GeneratedSerializersRegister.addDeserializer((Class<? extends StdDeserializer>) loadClass(className));
-        }
     }
 
     public static Class<?> jsonViewForClass(Class<?> clazz) {

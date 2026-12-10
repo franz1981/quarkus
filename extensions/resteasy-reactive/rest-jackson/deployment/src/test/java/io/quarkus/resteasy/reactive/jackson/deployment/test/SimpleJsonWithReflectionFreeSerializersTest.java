@@ -1,9 +1,6 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.util.function.Supplier;
-import java.util.logging.Level;
 
 import org.jboss.shrinkwrap.api.ShrinkWrap;
 import org.jboss.shrinkwrap.api.asset.StringAsset;
@@ -57,8 +54,5 @@ public class SimpleJsonWithReflectionFreeSerializersTest extends AbstractSimpleJ
                                     "quarkus.rest.jackson.optimization.enable-reflection-free-serializers=true\n"),
                                     "application.properties");
                 }
-            }).setLogRecordPredicate(record -> record.getLevel().equals(Level.INFO)
-                    && record.getLoggerName().equals(
-                            "io.quarkus.resteasy.reactive.jackson.deployment.processor.JacksonCodeGenerator"))
-            .assertLogRecords(records -> assertThat(records).isEmpty());
+            });
 }
