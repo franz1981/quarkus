@@ -39,7 +39,7 @@ class JacksonDtoDiscoveryTest {
         var index = Index.of(Result.class, Parent.class, Item.class, Shape.class, Circle.class);
         assertThat(new JacksonDtoDiscovery(index).discoverTypes(List.of(Type.create(Result.class))))
                 .containsExactlyInAnyOrder(index.getClassByName(Result.class), index.getClassByName(Item.class),
-                        index.getClassByName(Circle.class));
+                        index.getClassByName(Shape.class), index.getClassByName(Circle.class));
     }
 
     public static class Result extends Parent<Item> {

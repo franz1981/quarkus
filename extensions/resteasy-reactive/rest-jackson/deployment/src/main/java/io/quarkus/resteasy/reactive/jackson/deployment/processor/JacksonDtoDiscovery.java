@@ -74,12 +74,10 @@ final class JacksonDtoDiscovery {
             return;
         }
         ClassInfo bean = index.getClassByName(name);
-        if (bean == null || bean.isEnum() || bean.isAnnotation() || bean.hasDeclaredAnnotation(KOTLIN_METADATA)) {
+        if (bean == null || bean.hasDeclaredAnnotation(KOTLIN_METADATA)) {
             return;
         }
-        if (!bean.isAbstract() && !bean.isInterface()) {
-            candidates.add(bean);
-        }
+        candidates.add(bean);
         pending.add(bean);
         if (bean.isSealed()) {
             for (DotName subtype : bean.permittedSubclasses()) {
