@@ -138,8 +138,6 @@ final class JacksonDtoDiscovery {
     }
 
     static boolean excluded(DotName name) {
-        // REST reflection also includes BigInteger and BigDecimal, but accessors cannot be defined in java.*.
-        return name.toString().startsWith("java.")
-                || EXCLUDED_TYPES.test(name);
+        return EXCLUDED_TYPES.test(name);
     }
 }
