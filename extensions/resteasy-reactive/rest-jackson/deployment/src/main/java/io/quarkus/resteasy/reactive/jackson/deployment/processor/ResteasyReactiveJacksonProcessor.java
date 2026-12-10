@@ -395,7 +395,7 @@ public class ResteasyReactiveJacksonProcessor {
             JacksonBuildTimeConfig jacksonConfig,
             BuildProducer<GeneratedClassBuildItem> generatedClasses,
             BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
-            BuildProducer<ServiceProviderBuildItem> nativeServiceProviders) throws ClassNotFoundException {
+            BuildProducer<ServiceProviderBuildItem> nativeServiceProviders) {
 
         Set<DotName> additionalUnwrapTypes = new HashSet<>();
         for (ResponseTypeUnwrapperBuildItem item : responseTypeUnwrappers) {
@@ -425,7 +425,12 @@ public class ResteasyReactiveJacksonProcessor {
         ClassLoader tccl = Thread.currentThread().getContextClassLoader();
         List<Class<?>> types = new ArrayList<>();
         for (ClassInfo dto : new JacksonDtoDiscovery(index.getIndex()).discoverTypes(roots)) {
-            types.add(Class.forName(dto.name().toString(), false, tccl));
+            try {
+                types.add(Class.forName(dto.name().toString(), false, tccl));
+            } catch (ClassNotFoundException | LinkageError e) {
+                // for example a type of an optional dependency that is absent: not a reason to fail the build
+                log.debug("Blackbird gets no type " + dto.name() + ": it cannot be loaded at build time: " + e);
+            }
         }
         JsonMapper.Builder buildTimeMapper = JsonMapper.builder();
         new ConfigurationCustomizer(jacksonConfig, Optional::empty).customize(buildTimeMapper);
