@@ -62,15 +62,6 @@ public class JsonSerializationTest {
         String body = RestAssured.with().contentType("application/json; charset=utf-8").body(json)
                 .post("/json-serialization/codec-probe").then().statusCode(200).extract().asString();
         String report = RestAssured.get("/json-serialization/codecs").then().statusCode(200).extract().asString();
-        String dog = RestAssured.with().contentType("application/json; charset=utf-8")
-                .body("{\"publicName\":\"Leo\",\"veterinarian\":{\"name\":\"Dolittle\"},\"age\":5}")
-                .post("/json-serialization/dog-echo").then().statusCode(200).extract().asString();
-        String container = RestAssured.get("/json-serialization/interface").then().statusCode(200).extract().asString();
-        System.out.println("CODEC-PROBE expectPrebaked=" + expectPrebaked);
-        System.out.println("CODEC-PROBE body codec-probe " + body);
-        System.out.println("CODEC-PROBE body dog-echo " + dog);
-        System.out.println("CODEC-PROBE body interface " + container);
-        report.lines().forEach(line -> System.out.println("CODEC-PROBE " + line));
 
         JsonMapper stock = JsonMapper.builder().build();
         assertEquals(stock.writeValueAsString(stock.readValue(json, CodecProbe.class)), body);

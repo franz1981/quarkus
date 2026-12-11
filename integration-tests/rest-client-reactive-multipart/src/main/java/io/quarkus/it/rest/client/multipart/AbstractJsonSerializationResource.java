@@ -34,8 +34,8 @@ public abstract class AbstractJsonSerializationResource {
     public abstract CodecProbe echoCodecProbe(CodecProbe probe);
 
     /**
-     * Which classes the application's mapper uses for the DTOs of this resource, and who called the accessors of the
-     * last {@link CodecProbe}; one {@code key=class name} line each.
+     * Which classes the application's mapper uses for {@link CodecProbe}, and who called the accessors of the last one;
+     * one {@code key=class name} line each.
      */
     @GET
     @Path("/codecs")

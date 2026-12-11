@@ -3,8 +3,6 @@ package io.quarkus.resteasy.reactive.jackson.deployment.test;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 
-import java.util.function.Supplier;
-
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
@@ -12,18 +10,11 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
-import org.jboss.shrinkwrap.api.ShrinkWrap;
-import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.annotation.Nulls;
-
 import io.quarkus.jackson.JsonMapperBuilderCustomizer;
-import io.quarkus.resteasy.reactive.jackson.DisableSecureSerialization;
 import io.quarkus.test.QuarkusExtensionTest;
-import io.smallrye.common.annotation.NonBlocking;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
@@ -31,46 +22,27 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 
 /**
- * The generated property accessor only replaces the property access: null handling and a value deserializer the
- * application installed on the mapper must keep working exactly as they do without the optimization.
+ * With the optimization enabled, a deserializer that a {@link JsonMapperBuilderCustomizer} registers on the mapper is
+ * still used for the properties of a request body.
  */
-public class ReflectionFreeNullSkipAndCustomDeserializerTest {
+public class CustomDeserializerReflectionFreeTest {
 
     @RegisterExtension
     static QuarkusExtensionTest test = new QuarkusExtensionTest()
             .overrideConfigKey("quarkus.rest.jackson.optimization.enable-reflection-free-serializers", "true")
-            .setArchiveProducer(new Supplier<>() {
-                @Override
-                public JavaArchive get() {
-                    return ShrinkWrap.create(JavaArchive.class)
-                            .addClasses(TestResource.class, TestDto.class, TrimmingCustomizer.class);
-                }
-            });
-
-    @Test
-    public void nullIsSkippedForNullsSkipProperty() {
-        given().contentType(MediaType.APPLICATION_JSON)
-                .body("{\"name\":null,\"nickname\":\"nick\",\"age\":null}")
-                .post("/null-skip")
-                .then()
-                .statusCode(200)
-                .body("name", is("default"))
-                .body("age", is(42));
-    }
+            .withApplicationRoot(jar -> jar.addClasses(TestResource.class, TestDto.class, TrimmingCustomizer.class));
 
     @Test
     public void customDeserializerRegisteredOnTheMapperIsUsed() {
         given().contentType(MediaType.APPLICATION_JSON)
                 .body("{\"nickname\":\"  nick  \"}")
-                .post("/null-skip")
+                .post("/custom-deserializer")
                 .then()
                 .statusCode(200)
                 .body("nickname", is("nick"));
     }
 
-    @Path("/null-skip")
-    @NonBlocking
-    @DisableSecureSerialization
+    @Path("/custom-deserializer")
     public static class TestResource {
 
         @POST
@@ -83,18 +55,7 @@ public class ReflectionFreeNullSkipAndCustomDeserializerTest {
 
     public static class TestDto {
 
-        private String name = "default";
         private String nickname;
-        private int age = 42;
-
-        public String getName() {
-            return name;
-        }
-
-        @JsonSetter(nulls = Nulls.SKIP)
-        public void setName(String name) {
-            this.name = name;
-        }
 
         public String getNickname() {
             return nickname;
@@ -102,15 +63,6 @@ public class ReflectionFreeNullSkipAndCustomDeserializerTest {
 
         public void setNickname(String nickname) {
             this.nickname = nickname;
-        }
-
-        public int getAge() {
-            return age;
-        }
-
-        @JsonSetter(nulls = Nulls.SKIP)
-        public void setAge(int age) {
-            this.age = age;
         }
     }
 

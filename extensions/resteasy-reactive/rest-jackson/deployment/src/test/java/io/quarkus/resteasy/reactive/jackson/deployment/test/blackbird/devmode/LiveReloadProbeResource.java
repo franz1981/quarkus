@@ -1,10 +1,8 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test.blackbird.devmode;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import jakarta.enterprise.inject.Instance;
@@ -20,22 +18,14 @@ import io.quarkus.jackson.JsonMapperBuilderCustomizer;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.PrebakedBlackbirdCustomizer;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.module.blackbird.BlackbirdModule;
-import tools.jackson.module.blackbird.PrebakedCodecs;
 
 /**
- * An echo endpoint for {@link LiveReloadProbeDto}, and a {@code key=value} report of what served it in this
- * application instance: the accessor callers, the (de)serializer classes and their class loaders, Blackbird's lookup
- * record, and whether the class loaders of
- * the previous application instances (live reloads) have been collected.
+ * An echo endpoint for {@link LiveReloadProbeDto}, and a {@code key=value} report of what served the last one in this
+ * application instance: the accessor callers, the (de)serializer classes and their class loaders, and Blackbird's
+ * lookups for the DTO.
  */
 @Path("/live-reload-probe")
 public class LiveReloadProbeResource {
-
-    // a JDK-owned map shared by every application instance of the JVM, holding only weak references
-    private static final String LOADER_KEY = "prebaked-live-reload-loader@";
-
-    // the mode and restart of each recorded loader, as a String (holds no reference to the loader)
-    private static final String NAME_KEY = "prebaked-live-reload-name@";
 
     static volatile LiveReloadProbeDto last;
 
@@ -56,111 +46,24 @@ public class LiveReloadProbeResource {
     @GET
     @Path("/report")
     @Produces(MediaType.TEXT_PLAIN)
-    public String report() throws Exception {
-        StringBuilder report = new StringBuilder();
-        ClassLoader appLoader = LiveReloadProbeDto.class.getClassLoader();
-        line(report, "tccl", describe(Thread.currentThread().getContextClassLoader()));
-        line(report, "dto.loader", describe(appLoader));
-        line(report, "blackbird.loader", describe(BlackbirdModule.class.getClassLoader()));
-        line(report, "getter", LiveReloadProbeDto.lastGetterCaller);
-        line(report, "setter", LiveReloadProbeDto.lastSetterCaller);
+    public String report() {
         Class<?> ser = mapper._serializationContext().findTypedValueSerializer(LiveReloadProbeDto.class, true).getClass();
         Class<?> deser = mapper._deserializationContext()
                 .findRootValueDeserializer(mapper.constructType(LiveReloadProbeDto.class)).getClass();
-        line(report, "ser", ser.getName());
-        line(report, "ser.loader", describe(ser.getClassLoader()));
-        line(report, "deser", deser.getName());
-        line(report, "deser.loader", describe(deser.getClassLoader()));
-
-        PrebakedCodecs codecs = mapper.registeredModules().stream().filter(BlackbirdModule.class::isInstance)
+        List<String> lookups = mapper.registeredModules().stream().filter(BlackbirdModule.class::isInstance)
                 .map(module -> ((BlackbirdModule) module).prebakedCodecs()).filter(Objects::nonNull)
-                .findFirst().orElse(null);
-        if (codecs == null) {
-            line(report, "provider", "none");
-        } else {
-            line(report, "provider", "PrebakedCodecs@" + Integer.toHexString(System.identityHashCode(codecs)));
-            line(report, "summary", codecs.summary());
-            line(report, "lookups", codecs.lookups().stream()
-                    .filter(lookup -> lookup.beanClassName().equals(LiveReloadProbeDto.class.getName()))
-                    .map(lookup -> lookup.direction() + ":" + (lookup.used() ? "HIT" : "NOT_USED")).sorted().toList()
-                    .toString());
-        }
-
-        if (last != null) {
-            String served = mapper.writeValueAsString(last);
-            String stock = stockMapper().writeValueAsString(last);
-            line(report, "json.served", served);
-            line(report, "json.stock", stock);
-            line(report, "json.equal", String.valueOf(served.equals(stock)));
-        }
-
-        // class loaders of earlier application instances: still reachable after a few full GCs?
-        String ownKey = LOADER_KEY + Integer.toHexString(System.identityHashCode(appLoader));
-        List<String> earlier = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
-            System.gc();
-            Thread.sleep(100);
-        }
-        for (Map.Entry<Object, Object> entry : new ArrayList<>(System.getProperties().entrySet())) {
-            if (entry.getKey() instanceof String key && key.startsWith(LOADER_KEY) && !key.equals(ownKey)
-                    && entry.getValue() instanceof WeakReference<?> reference) {
-                Object loader = reference.get();
-                earlier.add(key.substring(LOADER_KEY.length()) + "="
-                        + (loader == null ? "collected" : "alive(" + describe((ClassLoader) loader) + ")"));
-            }
-        }
-        Collections.sort(earlier);
-        line(report, "earlier.loaders", earlier.toString());
-        line(report, "foreign.threads", foreignThreads(appLoader).toString());
-        dumpHeapOnce(codecs == null ? "prebaked " : "stock ");
-        System.getProperties().putIfAbsent(ownKey, new WeakReference<>(appLoader));
-        System.getProperties().putIfAbsent(NAME_KEY + Integer.toHexString(System.identityHashCode(appLoader)),
-                (codecs == null ? "stock " : "prebaked ") + describe(appLoader).replaceAll(".*(restart no:\\d+).*", "$1"));
-        return report.toString();
-    }
-
-    // diagnostic: live threads whose class or context class loader is a Quarkus class loader not of this application
-    private static List<String> foreignThreads(ClassLoader appLoader) {
-        java.util.Set<ClassLoader> own = new java.util.HashSet<>();
-        for (ClassLoader loader = appLoader; loader != null; loader = loader.getParent()) {
-            own.add(loader);
-        }
-        List<String> threads = new ArrayList<>();
-        for (Thread thread : Thread.getAllStackTraces().keySet()) {
-            ClassLoader classLoader = thread.getClass().getClassLoader();
-            ClassLoader tccl = thread.getContextClassLoader();
-            if ((isQuarkus(classLoader) && !own.contains(classLoader)) || (isQuarkus(tccl) && !own.contains(tccl))) {
-                threads.add(thread.getName() + " " + thread.getState() + " class.loader=" + classLoader + " tccl=" + tccl);
-            }
-        }
-        Collections.sort(threads);
-        return threads;
-    }
-
-    private static boolean isQuarkus(ClassLoader loader) {
-        return loader != null && loader.getClass().getName().contains("QuarkusClassLoader");
-    }
-
-    // diagnostic: one heap dump per JVM, the first time a loader recorded by the other mode is still alive
-    private static void dumpHeapOnce(String otherMode) throws Exception {
-        String dir = System.getProperty("loadercheck.heapdump.dir");
-        if (dir == null || System.getProperties().containsKey("loadercheck.dumped")) {
-            return;
-        }
-        for (Map.Entry<Object, Object> entry : new ArrayList<>(System.getProperties().entrySet())) {
-            if (entry.getKey() instanceof String key && key.startsWith(LOADER_KEY)
-                    && entry.getValue() instanceof WeakReference<?> reference && reference.get() != null
-                    && System.getProperties().get(NAME_KEY + key.substring(LOADER_KEY.length())) instanceof String name
-                    && name.startsWith(otherMode)) {
-                System.getProperties().put("loadercheck.dumped", "true");
-                java.nio.file.Path dump = java.nio.file.Path.of(dir, "in-app-" + ProcessHandle.current().pid() + ".hprof");
-                java.nio.file.Files.createDirectories(dump.getParent());
-                java.lang.management.ManagementFactory
-                        .getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class).dumpHeap(dump.toString(), true);
-                System.out.println("LOADER-CHECK in-app heap dump " + dump + " (alive: " + name + ")");
-                return;
-            }
-        }
+                .flatMap(codecs -> codecs.lookups().stream())
+                .filter(lookup -> lookup.beanClassName().equals(LiveReloadProbeDto.class.getName()))
+                .map(lookup -> lookup.direction() + (lookup.used() ? " used" : " not used")).sorted().toList();
+        return "dto.loader=" + LiveReloadProbeDto.class.getClassLoader() + "\n"
+                + "getter=" + LiveReloadProbeDto.lastGetterCaller + "\n"
+                + "setter=" + LiveReloadProbeDto.lastSetterCaller + "\n"
+                + "ser=" + ser.getName() + "\n"
+                + "ser.loader=" + ser.getClassLoader() + "\n"
+                + "deser=" + deser.getName() + "\n"
+                + "deser.loader=" + deser.getClassLoader() + "\n"
+                + "lookups=" + lookups + "\n"
+                + "json.equal=" + mapper.writeValueAsString(last).equals(stockMapper().writeValueAsString(last)) + "\n";
     }
 
     private JsonMapper stockMapper() {
@@ -176,14 +79,5 @@ public class LiveReloadProbeResource {
             customizer.customize(builder);
         }
         return builder.build();
-    }
-
-    private static String describe(ClassLoader loader) {
-        // QuarkusClassLoader's toString has its name and identity hash
-        return loader == null ? "bootstrap" : loader.toString();
-    }
-
-    private static void line(StringBuilder report, String key, String value) {
-        report.append(key).append('=').append(value).append('\n');
     }
 }
