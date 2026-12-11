@@ -50,16 +50,14 @@ public class PrebakedBlackbirdCustomizer implements JsonMapperBuilderCustomizer 
 
     @PreDestroy
     void logLookups() {
-        if (module.codecProvider() instanceof PrebakedCodecs codecs) {
-            LOG.info(codecs.summary());
-            if (!codecs.lookups().isEmpty()
-                    && codecs.lookups().stream().noneMatch(lookup -> lookup.outcome() == PrebakedCodecs.Outcome.HIT)) {
-                LOG.warnf("%s is enabled, but no bean used a prebaked codec: %s", FLAG, codecs.summary());
-            }
-            for (PrebakedCodecs.Lookup lookup : codecs.lookups()) {
-                if (lookup.outcome() != PrebakedCodecs.Outcome.HIT) {
-                    LOG.debugf("Blackbird codec lookup without a hit: %s", lookup);
-                }
+        PrebakedCodecs codecs = module.prebakedCodecs();
+        LOG.info(codecs.summary());
+        if (!codecs.lookups().isEmpty() && codecs.lookups().stream().noneMatch(PrebakedCodecs.Lookup::used)) {
+            LOG.warnf("%s is enabled, but no bean used a prebaked codec: %s", FLAG, codecs.summary());
+        }
+        for (PrebakedCodecs.Lookup lookup : codecs.lookups()) {
+            if (!lookup.used()) {
+                LOG.debugf("Blackbird codec lookup without a hit: %s", lookup);
             }
         }
     }
