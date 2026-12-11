@@ -61,8 +61,11 @@ public abstract class GeneratedPropertyAccessor {
 
     final int beanIndex;
     final SharedPropertyGetters getters;
+    final SharedPropertySetters setters;
 
-    protected GeneratedPropertyAccessor(Class<?> beanClass, int beanIndex, SharedPropertyGetters getters) {
+    protected GeneratedPropertyAccessor(Class<?> beanClass, int beanIndex, SharedPropertyGetters getters,
+            SharedPropertySetters setters) {
+        this.setters = setters;
         this.beanIndex = beanIndex;
         this.getters = getters;
         this.beanClass = beanClass;
@@ -130,43 +133,43 @@ public abstract class GeneratedPropertyAccessor {
     }
 
     public void stringSetter(Object bean, int index, String value) {
-        throw unsupported(index);
+        setters.stringSetter(bean, beanIndex, index, value);
     }
 
     public void byteSetter(Object bean, int index, byte value) {
-        throw unsupported(index);
+        setters.byteSetter(bean, beanIndex, index, value);
     }
 
     public void shortSetter(Object bean, int index, short value) {
-        throw unsupported(index);
+        setters.shortSetter(bean, beanIndex, index, value);
     }
 
     public void charSetter(Object bean, int index, char value) {
-        throw unsupported(index);
+        setters.charSetter(bean, beanIndex, index, value);
     }
 
     public void intSetter(Object bean, int index, int value) {
-        throw unsupported(index);
+        setters.intSetter(bean, beanIndex, index, value);
     }
 
     public void longSetter(Object bean, int index, long value) {
-        throw unsupported(index);
+        setters.longSetter(bean, beanIndex, index, value);
     }
 
     public void booleanSetter(Object bean, int index, boolean value) {
-        throw unsupported(index);
+        setters.booleanSetter(bean, beanIndex, index, value);
     }
 
     public void floatSetter(Object bean, int index, float value) {
-        throw unsupported(index);
+        setters.floatSetter(bean, beanIndex, index, value);
     }
 
     public void doubleSetter(Object bean, int index, double value) {
-        throw unsupported(index);
+        setters.doubleSetter(bean, beanIndex, index, value);
     }
 
     public void objectSetter(Object bean, int index, Object value) {
-        throw unsupported(index);
+        setters.objectSetter(bean, beanIndex, index, value);
     }
 
     /**

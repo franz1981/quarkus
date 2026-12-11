@@ -47,6 +47,8 @@ public final class GeneratedSettableProperties {
     abstract static class GeneratedSettableProperty extends SettableBeanProperty.Delegating {
 
         protected final GeneratedPropertyAccessor accessor;
+        protected final SharedPropertySetters setters;
+        protected final int beanIndex;
         protected final int index;
 
         /** {@code MethodProperty#_skipNulls}: {@code @JsonSetter(nulls = Nulls.SKIP)} leaves the property untouched */
@@ -57,6 +59,8 @@ public final class GeneratedSettableProperties {
                 Class<?> defaultValueDeserializer) {
             super(delegate);
             this.accessor = accessor;
+            this.setters = accessor.setters;
+            this.beanIndex = accessor.beanIndex;
             this.index = index;
             this.skipNulls = NullsConstantProvider.isSkipper(_nullProvider);
             this.hasDefaultScalarDeserializer = defaultValueDeserializer != null && _valueTypeDeserializer == null
@@ -203,7 +207,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, String value) {
             try {
-                accessor.stringSetter(bean, index, value);
+                setters.stringSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -241,7 +245,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, byte value) {
             try {
-                accessor.byteSetter(bean, index, value);
+                setters.byteSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -279,7 +283,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, short value) {
             try {
-                accessor.shortSetter(bean, index, value);
+                setters.shortSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -327,7 +331,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, char value) {
             try {
-                accessor.charSetter(bean, index, value);
+                setters.charSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -365,7 +369,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, int value) {
             try {
-                accessor.intSetter(bean, index, value);
+                setters.intSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -403,7 +407,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, long value) {
             try {
-                accessor.longSetter(bean, index, value);
+                setters.longSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -442,7 +446,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, boolean value) {
             try {
-                accessor.booleanSetter(bean, index, value);
+                setters.booleanSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -480,7 +484,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, float value) {
             try {
-                accessor.floatSetter(bean, index, value);
+                setters.floatSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -518,7 +522,7 @@ public final class GeneratedSettableProperties {
 
         private void write(JsonParser parser, DeserializationContext ctxt, Object bean, double value) {
             try {
-                accessor.doubleSetter(bean, index, value);
+                setters.doubleSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
             }
@@ -539,7 +543,7 @@ public final class GeneratedSettableProperties {
         @Override
         protected void setValue(JsonParser parser, DeserializationContext ctxt, Object instance, Object value) {
             try {
-                accessor.objectSetter(instance, index, value);
+                setters.objectSetter(instance, beanIndex, index, value);
             } catch (Throwable failure) {
                 if (failure instanceof ClassCastException && value != null) {
                     var member = delegate.getMember();

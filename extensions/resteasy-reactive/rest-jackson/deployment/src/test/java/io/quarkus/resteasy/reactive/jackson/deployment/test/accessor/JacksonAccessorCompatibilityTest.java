@@ -137,7 +137,7 @@ public class JacksonAccessorCompatibilityTest {
                 return 42;
             }
         };
-        var accessor = new GeneratedPropertyAccessor(ByteField.class, 3, getters) {
+        var accessor = new GeneratedPropertyAccessor(ByteField.class, 3, getters, null) {
             @Override
             public int indexOf(String memberKey) {
                 return key.equals(memberKey) ? 7 : -1;
