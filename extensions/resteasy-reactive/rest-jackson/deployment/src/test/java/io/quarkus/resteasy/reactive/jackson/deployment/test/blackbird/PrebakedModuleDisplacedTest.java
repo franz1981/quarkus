@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.logging.Level;
 
 import jakarta.enterprise.inject.Produces;
@@ -25,12 +26,14 @@ import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.module.blackbird.BlackbirdModule;
+import tools.jackson.module.blackbird.PrebakedCodecs;
 
 /**
- * Positive control for the startup warning of {@link PrebakedBlackbirdCustomizer}: the application produces its own
- * mapper, applies every customizer (the prebaked module included) and then discovers the modules on the class path.
- * Blackbird's discovered module has the registration id of {@link BlackbirdModule}, so Jackson keeps it instead of
- * the module with the prebaked codecs: the warning must say so, once. The JSON is still correct.
+ * The application produces its own mapper, applies every customizer (the prebaked module included) and then
+ * discovers the modules on the class path. The module with the prebaked codecs has a registration id of its own, so
+ * Jackson keeps it next to Blackbird's discovered module (which installs nothing next to it): the DTO must still use
+ * the prebaked codecs, and the startup warning of {@link PrebakedBlackbirdCustomizer} must not fire. The JSON is
+ * correct.
  */
 public class PrebakedModuleDisplacedTest {
 
@@ -43,16 +46,14 @@ public class PrebakedModuleDisplacedTest {
             .assertLogRecords(records -> {
                 records.forEach(record -> System.out.println("DISPLACED-WARN " + record.getMessage() + " "
                         + Arrays.toString(record.getParameters())));
-                assertThat(records).hasSize(1);
-                assertThat(records.get(0).getMessage())
-                        .contains("does not use the Blackbird module with the prebaked codecs");
+                assertThat(records).isEmpty();
             });
 
     @Inject
     JsonMapper mapper;
 
     @Test
-    void warnsAndStillServesCorrectJson() {
+    void prebakedCodecsStayInUseAfterFindAndAddModules() {
         String body = RestAssured.given().contentType(ContentType.JSON).body("{\"name\":\"ada\",\"count\":2}")
                 .post("/displaced/echo").then().statusCode(200).extract().asString();
         assertThat(body).isEqualTo("{\"count\":2,\"name\":\"ada\"}");
@@ -61,9 +62,18 @@ public class PrebakedModuleDisplacedTest {
                         + (module instanceof BlackbirdModule blackbird ? "(provider=" + blackbird.prebakedCodecs() + ")" : ""))
                 .toList();
         System.out.println("DISPLACED-MODULES " + modules);
-        assertThat(mapper.registeredModules()).noneMatch(
-                module -> module instanceof BlackbirdModule blackbird && blackbird.prebakedCodecs() != null);
-        assertThat(modules).anyMatch(module -> module.startsWith("tools.jackson.module.blackbird."));
+        // discovery found Blackbird (otherwise this test would not exercise it), and the prebaked module stayed
+        assertThat(mapper.registeredModules()).anyMatch(
+                module -> module instanceof BlackbirdModule blackbird && blackbird.prebakedCodecs() == null);
+        PrebakedCodecs codecs = mapper.registeredModules().stream().filter(BlackbirdModule.class::isInstance)
+                .map(module -> ((BlackbirdModule) module).prebakedCodecs()).filter(Objects::nonNull)
+                .findFirst().orElseThrow();
+        List<PrebakedCodecs.Lookup> lookups = codecs.lookups().stream()
+                .filter(lookup -> lookup.beanClassName().equals(Dto.class.getName())).toList();
+        System.out.println("DISPLACED-LOOKUPS " + lookups);
+        assertThat(lookups).extracting(PrebakedCodecs.Lookup::direction)
+                .containsExactlyInAnyOrder(PrebakedCodecs.Direction.SERIALIZER, PrebakedCodecs.Direction.DESERIALIZER);
+        assertThat(lookups).extracting(PrebakedCodecs.Lookup::used).containsOnly(true);
     }
 
     @Singleton
