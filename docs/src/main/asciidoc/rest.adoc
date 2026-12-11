@@ -1768,13 +1768,18 @@ On a match, the property handler stores the bean and member indices. A typed get
 A miss leaves Jackson's original property handler in place.
 This decision can differ between reading and writing the same property.
 
+For serialization, {project-name} writes primitive and `String` properties directly when Jackson selects the standard scalar serializer and the property's inclusion and type settings allow it.
+For a `String`, the direct writer also requires standard null handling.
+Jackson reads the member itself when a property requires a custom serializer, value suppression or type IDs.
+Jackson also reads object-valued members, including boxed numbers, collections and nested DTOs. Eligible scalar properties on the nested DTO still use generated access.
+
 For example, suppose a bean has both `setValue(Number)` and `setValue(Integer)`, and {project-name} generated access only for the first overload.
 If a mix-in selects the second overload, Jackson calls `setValue(Integer)` directly through its own property handler.
 A missing accessor is an expected outcome. If the selected setter itself throws, Jackson reports the failure and the setter runs only once.
 
 If a module installs a Jackson serializer modifier, {project-name} leaves all property writers on that mapper to Jackson and its modules.
 A deserializer modifier similarly leaves setters and bean construction to Jackson for all reads.
-The other direction remains eligible. A module that registers only value serializers or deserializers leaves generated access eligible.
+The other direction remains eligible. A module that registers only value serializers or deserializers leaves other properties eligible.
 Supplying a custom context or factory can disable generated access for that direction. This includes a serializer factory configured directly on the builder before {project-name} customizes it.
 
 For a DTO with a generated accessor, Jackson also selects how to create the bean.
@@ -1798,7 +1803,7 @@ Common cases that use Jackson's own access include:
 * DTOs used only by a REST client and otherwise undiscovered during the build.
 * Non-public members, setter-only properties without a corresponding reader, and setters that return a value.
 * Setters on records. Jackson buffers setter values it encounters before calling the record constructor.
-* Setters and writable fields whose erased value type (or array element type) is non-public or unavailable in the build index. Reading the same property can still use generated access.
+* Setters and writable fields whose erased value type (or array element type) is non-public or unavailable in the build index.
 * DTOs with more than 2,000 eligible properties. The cap bounds the size of the generated binding and access methods.
 * Properties of the boxed type `Character`.
 * Specialized property handlers, such as the writer for `@JsonUnwrapped`.

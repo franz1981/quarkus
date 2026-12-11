@@ -52,6 +52,7 @@ public class JsonSerializationTest {
                 .body("count", Matchers.is(42))
                 .body("fraction", Matchers.is(Math.nextUp(1.0f)))
                 .body("value", Matchers.is(7))
-                .body("routes", Matchers.is("generated," + countSetter + ",Integer/jackson,generated"));
+                .body("formattedCount", Matchers.is("42"))
+                .body("routes", Matchers.is("generated," + countSetter + ",Integer/jackson,jackson,jackson,generated"));
     }
 }

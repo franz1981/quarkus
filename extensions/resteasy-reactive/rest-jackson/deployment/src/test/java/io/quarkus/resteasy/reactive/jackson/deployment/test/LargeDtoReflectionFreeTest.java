@@ -19,6 +19,7 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyWriters;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
 import tools.jackson.databind.ObjectMapper;
@@ -46,10 +47,8 @@ public class LargeDtoReflectionFreeTest {
     @Test
     public void bindsGeneratedAccessForTheLargeDto() {
         var writer = mapper._serializationContext().findRootValueSerializer(Large.class).properties();
-        assertThat(writer).toIterable().anySatisfy(p -> {
-            assertThat(p.getName()).isEqualTo("p599");
-            assertThat(p.getClass().getName()).contains("GeneratedPropertyWriters");
-        });
+        assertThat(writer).toIterable().filteredOn(p -> p.getClass().getEnclosingClass() == GeneratedPropertyWriters.class)
+                .extracting(p -> p.getName()).containsExactly("version");
     }
 
     @Test
@@ -680,5 +679,6 @@ public class LargeDtoReflectionFreeTest {
         public Part p597 = new Part();
         public Part p598 = new Part();
         public Part p599 = new Part();
+        public int version = 1;
     }
 }

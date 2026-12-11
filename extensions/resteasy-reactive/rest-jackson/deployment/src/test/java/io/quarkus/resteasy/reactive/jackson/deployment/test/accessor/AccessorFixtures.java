@@ -26,6 +26,9 @@ import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
 
 import io.quarkus.resteasy.reactive.jackson.deployment.test.accessor.other.InheritedSetter;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.deser.jdk.StringDeserializer;
@@ -293,6 +296,7 @@ public class AccessorFixtures {
 
     public record Command(int id, String filter) {
         public String getOptions() {
+            hit("getOptions");
             return null;
         }
 
@@ -300,6 +304,18 @@ public class AccessorFixtures {
         public void setOptions(String value) {
             hit("options");
             throw new IllegalArgumentException("options rejected");
+        }
+    }
+
+    abstract static class CustomNullOptions {
+        @JsonSerialize(nullsUsing = MissingValue.class)
+        abstract String getOptions();
+    }
+
+    public static class MissingValue extends ValueSerializer<Object> {
+        @Override
+        public void serialize(Object value, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeString("missing");
         }
     }
 
@@ -549,7 +565,7 @@ public class AccessorFixtures {
 
     abstract static class Renamed {
         @JsonProperty("renamed")
-        abstract Number getValue();
+        abstract int getCount();
     }
 
     abstract static class Mixed {

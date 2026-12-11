@@ -19,6 +19,7 @@ import io.quarkus.gizmo2.Gizmo;
 import io.quarkus.gizmo2.desc.ConstructorDesc;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessor;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessorRegister;
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyWriters;
 import io.smallrye.classfile.ClassFile;
 import io.smallrye.classfile.attribute.CodeAttribute;
 import tools.jackson.databind.PropertyName;
@@ -200,7 +201,8 @@ class JacksonPropertyAccessorSizeTest {
                 var type = loader.loadClass(beans.get(id));
                 var writer = mapper._serializationContext().findRootValueSerializer(type).properties();
                 assertThat(writer).toIterable()
-                        .allSatisfy(p -> assertThat(p.getClass().getName()).contains("GeneratedPropertyWriters"));
+                        .filteredOn(p -> p.getClass().getEnclosingClass() == GeneratedPropertyWriters.class)
+                        .extracting(p -> p.getName()).containsExactly("value");
                 var deserializer = (BeanDeserializerBase) mapper._deserializationContext()
                         .findRootValueDeserializer(mapper.constructType(type));
                 assertThat(deserializer.findProperty(PropertyName.construct("value")).getClass().getName())

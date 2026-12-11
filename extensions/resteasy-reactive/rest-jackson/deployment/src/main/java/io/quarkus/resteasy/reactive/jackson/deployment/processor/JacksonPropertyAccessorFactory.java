@@ -433,6 +433,9 @@ final class JacksonPropertyAccessorFactory {
                 b.return_();
             });
             for (Access access : ACCESS) {
+                if (!write && access.kind == GeneratedPropertyAccessor.KIND_OBJECT) {
+                    continue;
+                }
                 String name = access.prefix + (write ? "Setter" : "Getter");
                 cc.method(name, mc -> {
                     mc.returning(write ? void.class : access.type);
@@ -560,7 +563,8 @@ final class JacksonPropertyAccessorFactory {
     }
 
     private static MethodDesc indexMethod(ClassCreator cc, String name, List<Property> properties, boolean write) {
-        List<Property> members = write ? properties.stream().filter(p -> p.writer != null).toList() : properties;
+        List<Property> members = properties.stream()
+                .filter(p -> write ? p.writer != null : p.kind != GeneratedPropertyAccessor.KIND_OBJECT).toList();
         if (members.size() <= MAX_LOOKUP_CASES) {
             return cc.staticMethod(name, mc -> indexSwitch(mc, members, write));
         }

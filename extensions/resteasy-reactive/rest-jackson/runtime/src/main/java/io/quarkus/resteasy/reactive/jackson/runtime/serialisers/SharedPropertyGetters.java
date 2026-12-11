@@ -38,8 +38,4 @@ public abstract class SharedPropertyGetters {
     public double doubleGetter(Object bean, int beanIndex, int propertyIndex) {
         throw new IllegalStateException("No generated double getter");
     }
-
-    public Object objectGetter(Object bean, int beanIndex, int propertyIndex) {
-        throw new IllegalStateException("No generated object getter");
-    }
 }

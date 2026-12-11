@@ -1,9 +1,12 @@
 package io.quarkus.it.rest.client.multipart.model;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonSetter;
 
 import io.quarkus.jackson.JacksonMixin;
 
+@JsonPropertyOrder({ "value", "formattedCount", "routes" })
 public class MixedAccess {
     private final String creator = caller();
     private int count;
@@ -11,6 +14,8 @@ public class MixedAccess {
     private float fraction;
     private String countSetter;
     private String valueSetter;
+    private String valueGetter;
+    private String formattedCountGetter;
 
     public void setCount(int count) {
         this.count = count;
@@ -18,6 +23,12 @@ public class MixedAccess {
     }
 
     public int getCount() {
+        return count;
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    public int getFormattedCount() {
+        formattedCountGetter = caller();
         return count;
     }
 
@@ -30,6 +41,7 @@ public class MixedAccess {
     }
 
     public Number getValue() {
+        valueGetter = caller();
         return value;
     }
 
@@ -44,7 +56,8 @@ public class MixedAccess {
     }
 
     public String getRoutes() {
-        return creator + "," + countSetter + "," + valueSetter + "," + caller();
+        return creator + "," + countSetter + "," + valueSetter + "," + valueGetter + "," + formattedCountGetter + ","
+                + caller();
     }
 
     private static String caller() {
