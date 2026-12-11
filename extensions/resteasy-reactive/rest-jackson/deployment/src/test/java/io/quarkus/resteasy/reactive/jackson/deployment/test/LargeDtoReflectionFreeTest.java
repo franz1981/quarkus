@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
 
+import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -18,9 +19,9 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessor;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
+import tools.jackson.databind.ObjectMapper;
 
 /** Checks that large endpoint DTOs can still be processed when the optimization is enabled. */
 public class LargeDtoReflectionFreeTest {
@@ -39,11 +40,16 @@ public class LargeDtoReflectionFreeTest {
                 }
             });
 
+    @Inject
+    ObjectMapper mapper;
+
     @Test
-    public void generatesAnAccessorForTheLargeDto() throws ClassNotFoundException {
-        var accessor = Class.forName(Large.class.getName() + "$quarkusjacksonaccessor", false, Large.class.getClassLoader());
-        assertThat(accessor).isAssignableTo(
-                GeneratedPropertyAccessor.class);
+    public void bindsGeneratedAccessForTheLargeDto() {
+        var writer = mapper._serializationContext().findRootValueSerializer(Large.class).properties();
+        assertThat(writer).toIterable().anySatisfy(p -> {
+            assertThat(p.getName()).isEqualTo("p599");
+            assertThat(p.getClass().getName()).contains("GeneratedPropertyWriters");
+        });
     }
 
     @Test

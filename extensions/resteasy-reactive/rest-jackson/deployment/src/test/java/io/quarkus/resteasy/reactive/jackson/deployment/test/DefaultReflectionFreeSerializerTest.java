@@ -43,7 +43,7 @@ public class DefaultReflectionFreeSerializerTest {
                 .statusCode(200)
                 .extract().body().as(TestDto.class);
 
-        assertThat(result.getStackTrace()).noneMatch(s -> s.contains("$quarkusjacksonaccessor."))
+        assertThat(result.getStackTrace()).noneMatch(s -> s.startsWith("io.quarkus.generated.jackson.Shared"))
                 .anyMatch(s -> s.contains("BeanSerializer.serialize"));
     }
 

@@ -23,6 +23,6 @@ public class LiveReloadDto {
 
     private static String accessRoute() {
         return StackWalker.getInstance().walk(frames -> frames.anyMatch(
-                frame -> frame.getClassName().endsWith("$quarkusjacksonaccessor"))) ? "generated" : "fallback";
+                frame -> frame.getClassName().startsWith("io.quarkus.generated.jackson.Shared"))) ? "generated" : "fallback";
     }
 }

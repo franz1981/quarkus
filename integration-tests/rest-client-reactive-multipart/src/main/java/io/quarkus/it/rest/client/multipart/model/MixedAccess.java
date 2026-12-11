@@ -49,7 +49,7 @@ public class MixedAccess {
 
     private static String caller() {
         return StackWalker.getInstance().walk(frames -> frames.map(StackWalker.StackFrame::getClassName)
-                .filter(name -> name.endsWith("$quarkusjacksonaccessor")
+                .filter(name -> name.startsWith("io.quarkus.generated.jackson.Shared")
                         || name.startsWith("io.quarkus.generated.jackson.DefaultBeanCreator")
                         || name.startsWith("tools.jackson.databind."))
                 .findFirst().map(name -> name.startsWith("tools.jackson.databind.") ? "jackson" : "generated")

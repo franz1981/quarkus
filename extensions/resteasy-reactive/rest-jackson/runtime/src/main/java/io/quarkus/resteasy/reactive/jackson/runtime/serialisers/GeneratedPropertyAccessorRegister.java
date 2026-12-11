@@ -151,7 +151,7 @@ public class GeneratedPropertyAccessorRegister implements JsonMapperBuilderCusto
             }
 
             if (!bean.getModule().isNamed() && bean.getPackage().isSealed()) {
-                // A sealed dependency package cannot contain an accessor from the application JAR.
+                // Preserve eligibility for sealed dependency packages across dispatch variants.
                 continue;
             }
 
@@ -159,7 +159,7 @@ public class GeneratedPropertyAccessorRegister implements JsonMapperBuilderCusto
             try {
                 Class<? extends GeneratedPropertyAccessor> accessor = loader.loadClass(accessorName)
                         .asSubclass(GeneratedPropertyAccessor.class);
-                accessors.put(bean, accessor.getConstructor(Class.class).newInstance(bean));
+                accessors.put(bean, accessor.getConstructor(Class.class, int.class).newInstance(bean, i));
             } catch (NoClassDefFoundError | IncompatibleClassChangeError e) {
                 // Verification of the accessor can also resolve types referenced by its members.
                 LOG.debugf(e, "Skipping generated Jackson access for %s because a referenced type is unavailable", beanName);

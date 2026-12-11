@@ -8,6 +8,7 @@ import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -45,21 +46,21 @@ import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.SharedPropertySe
 import tools.jackson.databind.deser.std.StdValueInstantiator;
 
 /**
- * Generates one accessor per eligible public bean. For example, the accessor for {@code org.acme.Book}
- * with an {@code int getPages()} getter contains the equivalent of:
+ * Emits shared classes for binding and for typed getters and setters. For example, the generated getter
+ * for two beans with integer properties has the following shape:
  *
  * <pre>{@code
- * public int indexOf(String key) {
- *     return switch (key) {
- *         case "org.acme.Book#getPages:()I" -> 0;
- *         default -> -1;
- *     };
- * }
- *
- * public int intGetter(Object bean, int index) {
- *     return switch (index) {
- *         case 0 -> ((Book) bean).getPages();
- *         default -> throw new IllegalStateException("No generated property for org.acme.Book");
+ * public int intGetter(Object bean, int beanIndex, int index) {
+ *     return switch (beanIndex) {
+ *         case 0 -> switch (index) {
+ *             case 1 -> ((Book) bean).getPages();
+ *             default -> throw new IllegalStateException();
+ *         };
+ *         case 1 -> switch (index) {
+ *             case 0 -> ((Movie) bean).duration;
+ *             default -> throw new IllegalStateException();
+ *         };
+ *         default -> throw new IllegalStateException();
  *     };
  * }
  * }</pre>
@@ -75,19 +76,19 @@ import tools.jackson.databind.deser.std.StdValueInstantiator;
  * properties and differently typed overloads stay with Jackson.
  */
 final class JacksonPropertyAccessorFactory {
-    static final String SUFFIX = "$quarkusjacksonaccessor";
+    static final String GENERATED = "io.quarkus.generated.jackson.";
+    private final List<String> bindingClasses = new ArrayList<>();
+
+    List<String> bindingClasses() {
+        return List.copyOf(bindingClasses);
+    }
+
     // Bounds the per-kind access methods and the constant pool of the generated class.
     // A bean with more logical properties is left to Jackson; within the limit, extra readers of the same
     // property (e.g. a public field next to its getter) only fill the remaining slots.
     private static final int MAX_PROPERTIES = 2000;
     private static final int MAX_LOOKUP_CASES = 512;
     private static final int ACCESS_GROUP_BITS = 8; // 256 slots per helper keeps hot access methods compilable by HotSpot.
-    private static final ClassDesc SHARED_GETTERS = ClassDesc.of("io.quarkus.generated.jackson.SharedGetters");
-    private static final FieldDesc GETTERS_INSTANCE = FieldDesc.of(SHARED_GETTERS, "INSTANCE", SharedPropertyGetters.class);
-    private static final ClassDesc SHARED_SETTERS = ClassDesc.of("io.quarkus.generated.jackson.SharedSetters");
-    private static final FieldDesc SETTERS_INSTANCE = FieldDesc.of(SHARED_SETTERS, "INSTANCE", SharedPropertySetters.class);
-    private static final int GETTER_SWITCH_BITS = 7;
-
     private static final String CREATOR_NAME = "io.quarkus.generated.jackson.DefaultBeanCreator";
     private static final ConstructorDesc SHARED_CREATOR = ConstructorDesc.of(ClassDesc.of(CREATOR_NAME),
             StdValueInstantiator.class, int.class);
@@ -153,48 +154,51 @@ final class JacksonPropertyAccessorFactory {
     private record Property(int index, int kind, Member reader, Member writer) {
     }
 
+    private record Bean(ClassInfo type, int id, List<Property> properties, List<MethodInfo> creators, int firstCreator) {
+    }
+
     List<String> generateAccessors(Collection<ClassInfo> candidates) {
         List<String> generated = new ArrayList<>();
-        List<Integer> getterKinds = new ArrayList<>();
-        List<Integer> setterKinds = new ArrayList<>();
         List<MethodInfo> creators = new ArrayList<>();
+        List<Bean> group = new ArrayList<>();
+        int entries = 0;
+        int typedCases = 0;
+        int[] counts = new int[GeneratedPropertyAccessor.KIND_CHAR + 1];
         for (ClassInfo bean : candidates.stream().sorted(Comparator.comparing(ClassInfo::name)).toList()) {
             if (!eligible.test(bean)) {
                 continue;
             }
-            String name = bean.name().toString();
             List<Property> properties = properties(bean);
             if (properties.isEmpty()) {
                 continue;
             }
-            List<MethodInfo> beanCreators = creators(bean);
-            int first = creators.size();
-            creators.addAll(beanCreators);
-            int beanIndex = generated.size();
-            int mask = 0;
-            int writable = 0;
-            for (Property prop : properties) {
-                mask |= 1 << prop.kind;
-                if (prop.writer != null) {
-                    writable |= 1 << prop.kind;
-                }
+            var beanCreators = creators(bean);
+            int cost = properties.size() + beanCreators.size();
+            Arrays.fill(counts, 0);
+            int largestKind = 0;
+            for (var property : properties) {
+                largestKind = Math.max(largestKind, ++counts[property.kind]);
             }
-            getterKinds.add(mask);
-            setterKinds.add(writable);
-            gizmo.class_(name + SUFFIX, cc -> {
-                generate(cc, bean, properties, beanIndex);
-                if (!beanCreators.isEmpty()) {
-                    bindCreator(cc, beanCreators, first);
-                }
-            });
-            generated.add(name);
+            // Bound both the binding constant pool and the number of cases in a hot typed method.
+            // A single wide bean gets slot-group helpers inside its shared dispatcher.
+            if (!group.isEmpty() && (group.size() >= 128 || entries + cost > MAX_PROPERTIES
+                    || typedCases + largestKind > (1 << ACCESS_GROUP_BITS))) {
+                generateGroup(group);
+                group.clear();
+                entries = 0;
+                typedCases = 0;
+            }
+            group.add(new Bean(bean, generated.size(), properties, beanCreators, creators.size()));
+            generated.add(bean.name().toString());
+            creators.addAll(beanCreators);
+            entries += cost;
+            typedCases += largestKind;
+        }
+        if (!group.isEmpty()) {
+            generateGroup(group);
         }
         if (!creators.isEmpty()) {
             generateCreatorSwitch(creators);
-        }
-        if (!generated.isEmpty()) {
-            generateSharedAccess(generated, getterKinds, false);
-            generateSharedAccess(generated, setterKinds, true);
         }
         return List.copyOf(generated);
     }
@@ -358,47 +362,67 @@ final class JacksonPropertyAccessorFactory {
             new Access("double", double.class, GeneratedPropertyAccessor.KIND_DOUBLE),
             new Access("object", Object.class, GeneratedPropertyAccessor.KIND_OBJECT));
 
-    private static void generate(ClassCreator cc, ClassInfo bean, List<Property> properties, int beanIndex) {
-        cc.extends_(GeneratedPropertyAccessor.class);
-        cc.constructor(ctor -> {
-            var beanClass = ctor.parameter("beanClass", Class.class);
-            ctor.body(b -> {
-                b.invokeSpecial(
-                        ConstructorDesc.of(GeneratedPropertyAccessor.class, Class.class, int.class,
-                                SharedPropertyGetters.class, SharedPropertySetters.class),
-                        cc.this_(), beanClass, Const.of(beanIndex), b.getStaticField(GETTERS_INSTANCE),
-                        b.getStaticField(SETTERS_INSTANCE));
-                b.return_();
+    private void generateGroup(List<Bean> beans) {
+        int first = beans.get(0).id;
+        var getters = generateSharedAccess(beans, false);
+        var setters = generateSharedAccess(beans, true);
+        String name = GENERATED + "Bindings" + first;
+        gizmo.class_(name, cc -> {
+            cc.public_();
+            cc.final_();
+            cc.extends_(GeneratedPropertyAccessor.class);
+            cc.constructor(ctor -> {
+                ctor.public_();
+                var beanClass = ctor.parameter("beanClass", Class.class);
+                var beanId = ctor.parameter("beanId", int.class);
+                ctor.body(b -> {
+                    b.invokeSpecial(ConstructorDesc.of(GeneratedPropertyAccessor.class, Class.class, int.class,
+                            SharedPropertyGetters.class, SharedPropertySetters.class), cc.this_(), beanClass, beanId,
+                            b.getStaticField(getters), b.getStaticField(setters));
+                    b.return_();
+                });
             });
-        });
-        indexMethod(cc, properties, false);
-        indexMethod(cc, properties, true);
-        cc.method("kindOf", mc -> {
-            mc.returning(int.class);
-            var index = mc.parameter("index", int.class);
-            mc.body(b -> b.switch_(index, sw -> {
-                for (Property prop : properties) {
-                    sw.caseOf(prop.index, arm -> arm.return_(Const.of(prop.kind)));
-                }
-                sw.default_(arm -> arm.return_(Const.of(-1)));
-            }));
-        });
-        for (Access access : ACCESS) {
-            var sameKind = properties.stream().filter(p -> p.kind == access.kind).toList();
-            if (!sameKind.isEmpty()) {
-                accessMethod(cc, bean, sameKind, access, false);
-                var writable = sameKind.stream().filter(p -> p.writer != null).toList();
-                if (!writable.isEmpty()) {
-                    accessMethod(cc, bean, writable, access, true);
-                }
+            for (String op : List.of("indexOf", "indexOfSetter", "kindOf", "bindCreator")) {
+                cc.method(op, mc -> {
+                    boolean creator = op.equals("bindCreator");
+                    boolean kind = op.equals("kindOf");
+                    mc.returning(creator ? StdValueInstantiator.class : int.class);
+                    var key = mc.parameter("key", kind ? int.class : String.class);
+                    var original = creator ? mc.parameter("original", StdValueInstantiator.class) : null;
+                    mc.body(b -> b.switch_(cc.this_().field(FieldDesc.of(GeneratedPropertyAccessor.class, "beanIndex")), sw -> {
+                        for (var bean : beans) {
+                            if (creator && bean.creators.isEmpty()) {
+                                continue;
+                            }
+                            String helper = op + "$" + bean.id;
+                            var target = creator ? bindCreator(cc, helper, bean.creators, bean.firstCreator)
+                                    : kind ? cc.staticMethod(helper, m -> {
+                                        m.returning(int.class);
+                                        var index = m.parameter("index", int.class);
+                                        m.body(body -> body.switch_(index, cases -> {
+                                            for (Property prop : bean.properties) {
+                                                cases.caseOf(prop.index, arm -> arm.return_(Const.of(prop.kind)));
+                                            }
+                                            cases.default_(arm -> arm.return_(Const.of(-1)));
+                                        }));
+                                    }) : indexMethod(cc, helper, bean.properties, op.equals("indexOfSetter"));
+                            sw.caseOf(bean.id, arm -> arm.return_(creator ? arm.invokeStatic(target, key, original)
+                                    : arm.invokeStatic(target, key)));
+                        }
+                        sw.default_(arm -> arm.return_(creator ? original : Const.of(-1)));
+                    }));
+                });
             }
+        });
+        for (var bean : beans) {
+            bindingClasses.add(name);
         }
     }
 
-    private void generateSharedAccess(List<String> beans, List<Integer> kinds, boolean write) {
-        ClassDesc type = write ? SHARED_SETTERS : SHARED_GETTERS;
+    private FieldDesc generateSharedAccess(List<Bean> beans, boolean write) {
+        var type = ClassDesc.of(GENERATED + (write ? "SharedSetters" : "SharedGetters") + beans.get(0).id);
         Class<?> parent = write ? SharedPropertySetters.class : SharedPropertyGetters.class;
-        FieldDesc singleton = write ? SETTERS_INSTANCE : GETTERS_INSTANCE;
+        var singleton = FieldDesc.of(type, "INSTANCE", parent);
         gizmo.class_(type, cc -> {
             cc.public_();
             cc.final_();
@@ -414,56 +438,42 @@ final class JacksonPropertyAccessorFactory {
                 b.return_();
             });
             for (Access access : ACCESS) {
-                cc.method(access.prefix + (write ? "Setter" : "Getter"),
-                        mc -> beanSwitch(cc, mc, beans, kinds, access, 0, beans.size(), write));
+                String name = access.prefix + (write ? "Setter" : "Getter");
+                cc.method(name, mc -> {
+                    mc.returning(write ? void.class : access.type);
+                    var bean = mc.parameter("bean", Object.class);
+                    var id = mc.parameter("beanIndex", int.class);
+                    var index = mc.parameter("propertyIndex", int.class);
+                    var value = write ? mc.parameter("value", access.type) : null;
+                    mc.body(b -> b.switch_(id, sw -> {
+                        for (var entry : beans) {
+                            var members = entry.properties.stream()
+                                    .filter(p -> p.kind == access.kind && (!write || p.writer != null)).toList();
+                            if (members.isEmpty()) {
+                                continue;
+                            }
+                            sw.caseOf(entry.id, arm -> {
+                                if (members.size() <= (1 << ACCESS_GROUP_BITS)) {
+                                    accessSwitch(arm, entry.type, members, access, write, bean, index, value);
+                                } else {
+                                    String helper = name + "$wide" + entry.id;
+                                    var method = cc.staticMethod(helper,
+                                            m -> groupedAccess(cc, m, helper, entry.type, members, access, write));
+                                    if (write) {
+                                        arm.invokeStatic(method, bean, index, value);
+                                        arm.return_();
+                                    } else {
+                                        arm.return_(arm.invokeStatic(method, bean, index));
+                                    }
+                                }
+                            });
+                        }
+                        sw.default_(arm -> arm.throw_(IllegalStateException.class, "No generated property for this bean"));
+                    }));
+                });
             }
         });
-    }
-
-    private static <M extends MethodCreator & BodyCreator> void beanSwitch(ClassCreator cc, M mc,
-            List<String> beans, List<Integer> kinds, Access access, int first, int end, boolean write) {
-        mc.returning(write ? void.class : access.type);
-        var bean = mc.parameter("bean", Object.class);
-        var beanIndex = mc.parameter("beanIndex", int.class);
-        var propertyIndex = mc.parameter("propertyIndex", int.class);
-        var value = write ? mc.parameter("value", access.type) : null;
-        int bits = Integer.SIZE - Integer.numberOfLeadingZeros(end - first - 1);
-        int shift = Math.max(0, (bits - 1) / GETTER_SWITCH_BITS * GETTER_SWITCH_BITS);
-        int stride = 1 << shift;
-        mc.body(b -> b.switch_(shift == 0 ? beanIndex : b.ushr(beanIndex, shift), sw -> {
-            for (int i = first; i < end; i += stride) {
-                int slot = i;
-                if (shift != 0) {
-                    var helper = cc.staticMethod(access.prefix + "$" + shift + "$" + slot, method -> {
-                        method.private_();
-                        beanSwitch(cc, method, beans, kinds, access, slot, Math.min(end, slot + stride), write);
-                    });
-                    sw.caseOf(slot >>> shift, arm -> {
-                        if (write) {
-                            arm.invokeStatic(helper, bean, beanIndex, propertyIndex, value);
-                            arm.return_();
-                        } else {
-                            arm.return_(arm.invokeStatic(helper, bean, beanIndex, propertyIndex));
-                        }
-                    });
-                } else if ((kinds.get(slot) & (1 << access.kind)) != 0) {
-                    var owner = ClassDesc.of(beans.get(slot) + SUFFIX);
-                    if (write) {
-                        var target = ClassMethodDesc.of(owner, access.prefix + "Setter$indexed",
-                                void.class, Object.class, int.class, access.type);
-                        sw.caseOf(slot, arm -> {
-                            arm.invokeStatic(target, bean, propertyIndex, value);
-                            arm.return_();
-                        });
-                    } else {
-                        var target = ClassMethodDesc.of(owner, access.prefix + "Getter$indexed",
-                                access.type, Object.class, int.class);
-                        sw.caseOf(slot, arm -> arm.return_(arm.invokeStatic(target, bean, propertyIndex)));
-                    }
-                }
-            }
-            sw.default_(arm -> arm.throw_(IllegalStateException.class, "No generated Jackson getter for this bean"));
-        }));
+        return singleton;
     }
 
     private static List<MethodInfo> creators(ClassInfo bean) {
@@ -479,8 +489,8 @@ final class JacksonPropertyAccessorFactory {
         return creators.size() <= MAX_LOOKUP_CASES ? creators : List.of();
     }
 
-    private static void bindCreator(ClassCreator cc, List<MethodInfo> creators, int first) {
-        cc.method("bindCreator", mc -> {
+    private static MethodDesc bindCreator(ClassCreator cc, String name, List<MethodInfo> creators, int first) {
+        return cc.staticMethod(name, mc -> {
             mc.returning(StdValueInstantiator.class);
             var key = mc.parameter("key", String.class);
             var original = mc.parameter("original", StdValueInstantiator.class);
@@ -554,12 +564,10 @@ final class JacksonPropertyAccessorFactory {
         });
     }
 
-    private static void indexMethod(ClassCreator cc, List<Property> properties, boolean write) {
-        String name = write ? "indexOfSetter" : "indexOf";
+    private static MethodDesc indexMethod(ClassCreator cc, String name, List<Property> properties, boolean write) {
         List<Property> members = write ? properties.stream().filter(p -> p.writer != null).toList() : properties;
         if (members.size() <= MAX_LOOKUP_CASES) {
-            cc.method(name, mc -> indexSwitch(mc, members, write));
-            return;
+            return cc.staticMethod(name, mc -> indexSwitch(mc, members, write));
         }
 
         // For a wide bean, indexOf probes indexOf$0(key), indexOf$1(key), ... until a helper returns a slot.
@@ -572,7 +580,7 @@ final class JacksonPropertyAccessorFactory {
                 indexSwitch(mc, chunk, write);
             }));
         }
-        cc.method(name, mc -> {
+        return cc.staticMethod(name, mc -> {
             mc.returning(int.class);
             var key = mc.parameter("key", String.class);
             mc.body(b -> {
@@ -595,16 +603,6 @@ final class JacksonPropertyAccessorFactory {
             }
             sw.default_(arm -> arm.return_(Const.of(-1)));
         }));
-    }
-
-    private static void accessMethod(ClassCreator cc, ClassInfo bean, List<Property> properties, Access access, boolean write) {
-        String name = access.prefix + (write ? "Setter$indexed" : "Getter$indexed");
-        if (properties.size() <= (1 << ACCESS_GROUP_BITS)) {
-            cc.staticMethod(name, mc -> accessSwitch(mc, bean, properties, access, write));
-            return;
-        }
-        // Split wide property switches into bounded helpers.
-        cc.staticMethod(name, mc -> groupedAccess(cc, mc, name, bean, properties, access, write));
     }
 
     private static <M extends MethodCreator & BodyCreator> void groupedAccess(ClassCreator cc, M mc, String name,
@@ -645,32 +643,36 @@ final class JacksonPropertyAccessorFactory {
         var instance = mc.parameter("bean", Object.class);
         var index = mc.parameter("index", int.class);
         var argument = write ? mc.parameter("value", access.type) : null;
-        mc.body(b -> {
-            var target = b.localVar("target", b.cast(instance, classDescOf(bean)));
-            b.switch_(index, sw -> {
-                for (Property prop : properties) {
-                    sw.caseOf(prop.index, arm -> {
-                        if (write) {
-                            Member m = prop.writer;
-                            Expr value = argument;
-                            if (access.type == Object.class) {
-                                value = arm.cast(value, m.writeType());
-                            }
-                            if (m.method == null) {
-                                arm.set(target.field(fieldDescOf(m.field)), value);
-                            } else {
-                                m.invoke(arm, target, List.of(value));
-                            }
-                            arm.return_();
-                        } else {
-                            Member m = prop.reader;
-                            arm.return_(m.method == null ? target.field(fieldDescOf(m.field))
-                                    : m.invoke(arm, target, List.of()));
+        mc.body(b -> accessSwitch(b, bean, properties, access, write, instance, index, argument));
+    }
+
+    private static void accessSwitch(BlockCreator b, ClassInfo bean, List<Property> properties, Access access, boolean write,
+            Expr instance, Expr index, Expr argument) {
+        var target = b.localVar("target", b.cast(instance, classDescOf(bean)));
+        b.switch_(index, sw -> {
+            for (Property prop : properties) {
+                sw.caseOf(prop.index, arm -> {
+                    if (write) {
+                        Member m = prop.writer;
+                        Expr value = argument;
+                        if (access.type == Object.class) {
+                            value = arm.cast(value, m.writeType());
                         }
-                    });
-                }
-                sw.default_(arm -> arm.throw_(IllegalStateException.class, "No generated property for " + bean.name()));
-            });
+                        if (m.method == null) {
+                            arm.set(target.field(fieldDescOf(m.field)), value);
+                        } else {
+                            m.invoke(arm, target, List.of(value));
+                        }
+                        arm.return_();
+                    } else {
+                        Member m = prop.reader;
+                        arm.return_(m.method == null ? target.field(fieldDescOf(m.field))
+                                : m.invoke(arm, target, List.of()));
+                    }
+                });
+            }
+            sw.default_(arm -> arm.throw_(IllegalStateException.class, "No generated property for " + bean.name()));
         });
+
     }
 }

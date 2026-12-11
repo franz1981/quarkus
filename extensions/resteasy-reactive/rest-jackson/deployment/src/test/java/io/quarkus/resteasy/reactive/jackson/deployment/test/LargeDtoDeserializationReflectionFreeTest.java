@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
 
+import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -19,9 +20,11 @@ import org.jboss.shrinkwrap.api.spec.JavaArchive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessor;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.PropertyName;
+import tools.jackson.databind.deser.bean.BeanDeserializerBase;
 
 /** Checks that large endpoint DTOs can still be processed when the optimization is enabled. */
 public class LargeDtoDeserializationReflectionFreeTest {
@@ -40,11 +43,15 @@ public class LargeDtoDeserializationReflectionFreeTest {
                 }
             });
 
+    @Inject
+    ObjectMapper mapper;
+
     @Test
-    public void generatesAnAccessorForTheLargeDto() throws ClassNotFoundException {
-        var accessor = Class.forName(Large.class.getName() + "$quarkusjacksonaccessor", false, Large.class.getClassLoader());
-        assertThat(accessor).isAssignableTo(
-                GeneratedPropertyAccessor.class);
+    public void bindsGeneratedAccessForTheLargeDto() {
+        var deserializer = (BeanDeserializerBase) mapper._deserializationContext()
+                .findRootValueDeserializer(mapper.constructType(Large.class));
+        var setter = deserializer.findProperty(PropertyName.construct("p299"));
+        assertThat(setter.getClass().getName()).contains("GeneratedSettableProperties");
     }
 
     @Test

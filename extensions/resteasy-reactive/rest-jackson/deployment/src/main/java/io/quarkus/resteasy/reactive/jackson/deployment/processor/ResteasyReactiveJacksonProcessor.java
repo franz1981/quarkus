@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -457,9 +458,10 @@ public class ResteasyReactiveJacksonProcessor {
                 : new JacksonPropertyAccessorFactory(output, index.getComputingIndex());
         List<String> beans = factory.generateAccessors(candidates);
         if (!beans.isEmpty()) {
-            List<String> accessors = beans.stream().map(bean -> bean + JacksonPropertyAccessorFactory.SUFFIX).toList();
-            for (String accessor : accessors) {
-                reflectiveMethods.produce(new ReflectiveMethodBuildItem(getClass().getName(), accessor, "<init>", Class.class));
+            List<String> accessors = factory.bindingClasses();
+            for (String accessor : new LinkedHashSet<>(accessors)) {
+                reflectiveMethods.produce(
+                        new ReflectiveMethodBuildItem(getClass().getName(), accessor, "<init>", Class.class, int.class));
             }
             serviceRegistrar.forService("io.quarkus.resteasy.reactive.jackson.generated-accessors")
                     .atPhase(Phase.STATIC_INIT)

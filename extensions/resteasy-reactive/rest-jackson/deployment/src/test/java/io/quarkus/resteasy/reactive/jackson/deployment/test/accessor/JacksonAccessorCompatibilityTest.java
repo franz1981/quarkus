@@ -236,10 +236,10 @@ public class JacksonAccessorCompatibilityTest {
 
     @Test
     void innerClassRequiresAnEnclosingInstance() throws Exception {
-        var accessor = Class.forName(AccessorFixtures.Inner.class.getName() + "$quarkusjacksonaccessor", false,
-                Thread.currentThread().getContextClassLoader());
-        assertThat(accessor.getMethod("bindCreator", String.class, StdValueInstantiator.class).getDeclaringClass())
-                .isEqualTo(GeneratedPropertyAccessor.class);
+        var deserializer = (BeanDeserializerBase) applicationMapper._deserializationContext()
+                .findRootValueDeserializer(applicationMapper.constructType(AccessorFixtures.Inner.class));
+        assertThat(deserializer.getValueInstantiator()).isExactlyInstanceOf(StdValueInstantiator.class);
+        assertThat(deserializer.getValueInstantiator().canCreateUsingDefault()).isFalse();
     }
 
     @ParameterizedTest(name = "generated access after mapper restore, used before serialization = {0}")

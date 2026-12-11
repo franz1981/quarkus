@@ -46,7 +46,7 @@ class JacksonAccessorRegistrationTest {
         try (var loader = new URLClassLoader(new URL[] { dependency.toUri().toURL() }, previous)) {
             Thread.currentThread().setContextClassLoader(loader);
             assertThat(loader.loadClass("sealed.Dto").getPackage().isSealed()).isTrue();
-            GeneratedPropertyAccessorRegister.setPropertyAccessors(List.of("sealed.Dto$quarkusjacksonaccessor"),
+            GeneratedPropertyAccessorRegister.setPropertyAccessors(List.of("io.quarkus.generated.jackson.Bindings0"),
                     List.of("sealed.Dto"));
             var builder = JsonMapper.builder();
             new GeneratedPropertyAccessorRegister().customize(builder);
@@ -79,14 +79,15 @@ class JacksonAccessorRegistrationTest {
             indexer.index(bytes);
         }
         var index = indexer.complete();
-        var beans = new JacksonPropertyAccessorFactory(output, index).generateAccessors(index.getKnownClasses());
+        var factory = new JacksonPropertyAccessorFactory(output, index);
+        var beans = factory.generateAccessors(index.getKnownClasses());
         assertThat(beans).containsExactlyInAnyOrder(Available.class.getName(), "optional.Unavailable");
 
         var previous = Thread.currentThread().getContextClassLoader();
         try (var loader = new URLClassLoader(new URL[] { directory.toUri().toURL() }, previous)) {
             Thread.currentThread().setContextClassLoader(loader);
             GeneratedPropertyAccessorRegister.setPropertyAccessors(
-                    beans.stream().map(name -> name + JacksonPropertyAccessorFactory.SUFFIX).toList(), beans);
+                    factory.bindingClasses(), beans);
             var builder = JsonMapper.builder();
             new GeneratedPropertyAccessorRegister().customize(builder);
             var mapper = builder.build();

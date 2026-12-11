@@ -43,7 +43,7 @@ public class EnabledReflectionFreeDeserializerTest {
                 .statusCode(200)
                 .extract().body().jsonPath().getList(".", String.class);
 
-        assertThat(stackTrace).anyMatch(s -> s.contains("$quarkusjacksonaccessor."))
+        assertThat(stackTrace).anyMatch(s -> s.startsWith("io.quarkus.generated.jackson.Shared"))
                 .noneMatch(s -> s.contains("MethodProperty.deserializeAndSet"));
     }
 

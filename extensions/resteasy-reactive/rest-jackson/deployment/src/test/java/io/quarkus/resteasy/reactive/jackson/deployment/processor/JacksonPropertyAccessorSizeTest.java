@@ -70,12 +70,13 @@ class JacksonPropertyAccessorSizeTest {
             return;
         }
         assertThat(generated).containsExactly(name);
-        byte[] accessorBytes = classes.get(name.replace('.', '/') + JacksonPropertyAccessorFactory.SUFFIX + ".class");
         // HotSpot skips huge methods by default. Check both the dispatchers and their slot groups.
-        for (var method : ClassFile.of().parse(accessorBytes).methods()) {
-            String methodName = method.methodName().stringValue();
-            if (methodName.startsWith("intGetter") || methodName.startsWith("intSetter")) {
-                assertThat(((CodeAttribute) method.code().orElseThrow()).codeLength()).as(methodName).isLessThan(8000);
+        for (String type : List.of("SharedGetters0", "SharedSetters0")) {
+            for (var method : ClassFile.of().parse(classes.get("io/quarkus/generated/jackson/" + type + ".class")).methods()) {
+                String methodName = method.methodName().stringValue();
+                if (methodName.startsWith("intGetter") || methodName.startsWith("intSetter")) {
+                    assertThat(((CodeAttribute) method.code().orElseThrow()).codeLength()).as(methodName).isLessThan(8000);
+                }
             }
         }
         var accessor = loadAccessor(dto, classes);
@@ -143,9 +144,52 @@ class JacksonPropertyAccessorSizeTest {
         }
     }
 
+    @Test
+    void beanIdsRemainValidAcrossSharedDispatcherGroups() throws Exception {
+        var classes = new HashMap<String, byte[]>();
+        var gizmo = Gizmo.create(classes::put);
+        var indexer = new Indexer();
+        for (int id = 0; id <= 128; id++) {
+            var name = "example.Bean" + (1000 + id);
+            gizmo.class_(name, cc -> {
+                cc.public_();
+                cc.defaultConstructor();
+                cc.field("value", field -> {
+                    field.public_();
+                    field.setType(int.class);
+                });
+            });
+            indexer.index(new ByteArrayInputStream(classes.get(name.replace('.', '/') + ".class")));
+        }
+        var index = indexer.complete();
+        var factory = new JacksonPropertyAccessorFactory(classes::put, index);
+        var beans = factory.generateAccessors(index.getKnownClasses());
+        var bindings = factory.bindingClasses();
+        assertThat(bindings).hasSize(129);
+        assertThat(bindings.get(127)).isEqualTo(bindings.get(0)).isNotEqualTo(bindings.get(128));
+
+        var loader = classLoader(getClass().getClassLoader(), classes);
+        for (int id : List.of(0, 127, 128)) {
+            var type = loader.loadClass(beans.get(id));
+            var bean = type.getConstructor().newInstance();
+            var accessor = loader.loadClass(bindings.get(id)).asSubclass(GeneratedPropertyAccessor.class)
+                    .getConstructor(Class.class, int.class).newInstance(type, id);
+            String member = GeneratedPropertyAccessor.memberKey(type.getName(), "value", "I");
+            accessor.intSetter(bean, accessor.indexOfSetter(member), id + 1);
+            assertThat(accessor.intGetter(bean, accessor.indexOf(member))).isEqualTo(id + 1);
+        }
+    }
+
     private static GeneratedPropertyAccessor loadAccessor(Class<?> dto, Map<String, byte[]> classes)
             throws Exception {
-        var loader = new ClassLoader(dto.getClassLoader()) {
+        var loader = classLoader(dto.getClassLoader(), classes);
+        return loader.loadClass("io.quarkus.generated.jackson.Bindings0")
+                .asSubclass(GeneratedPropertyAccessor.class)
+                .getConstructor(Class.class, int.class).newInstance(dto, 0);
+    }
+
+    private static ClassLoader classLoader(ClassLoader parent, Map<String, byte[]> classes) {
+        return new ClassLoader(parent) {
             @Override
             protected Class<?> findClass(String name) throws ClassNotFoundException {
                 byte[] bytes = classes.get(name.replace('.', '/') + ".class");
@@ -155,9 +199,6 @@ class JacksonPropertyAccessorSizeTest {
                 return defineClass(name, bytes, 0, bytes.length);
             }
         };
-        return loader.loadClass(dto.getName() + JacksonPropertyAccessorFactory.SUFFIX)
-                .asSubclass(GeneratedPropertyAccessor.class)
-                .getConstructor(Class.class).newInstance(dto);
     }
 
     private static String collidingName(int value) {

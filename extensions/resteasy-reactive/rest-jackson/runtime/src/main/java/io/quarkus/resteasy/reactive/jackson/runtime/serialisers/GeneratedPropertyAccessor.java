@@ -8,7 +8,7 @@ import java.lang.reflect.Method;
 
 import tools.jackson.databind.deser.std.StdValueInstantiator;
 
-/** Base of the accessor generated for one bean, indexed by its exact Java members. */
+/** Binding for one bean in a group of shared accessors, indexed by its exact Java members. */
 public abstract class GeneratedPropertyAccessor {
 
     public static final int KIND_STRING = 1;
@@ -59,7 +59,7 @@ public abstract class GeneratedPropertyAccessor {
 
     private final Class<?> beanClass;
 
-    final int beanIndex;
+    protected final int beanIndex;
     final SharedPropertyGetters getters;
     final SharedPropertySetters setters;
 
