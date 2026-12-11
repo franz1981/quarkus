@@ -59,7 +59,12 @@ public abstract class GeneratedPropertyAccessor {
 
     private final Class<?> beanClass;
 
-    protected GeneratedPropertyAccessor(Class<?> beanClass) {
+    final int beanIndex;
+    final SharedPropertyGetters getters;
+
+    protected GeneratedPropertyAccessor(Class<?> beanClass, int beanIndex, SharedPropertyGetters getters) {
+        this.beanIndex = beanIndex;
+        this.getters = getters;
         this.beanClass = beanClass;
     }
 
@@ -85,43 +90,43 @@ public abstract class GeneratedPropertyAccessor {
     public abstract int kindOf(int index);
 
     public String stringGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.stringGetter(bean, beanIndex, index);
     }
 
     public byte byteGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.byteGetter(bean, beanIndex, index);
     }
 
     public short shortGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.shortGetter(bean, beanIndex, index);
     }
 
     public char charGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.charGetter(bean, beanIndex, index);
     }
 
     public int intGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.intGetter(bean, beanIndex, index);
     }
 
     public long longGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.longGetter(bean, beanIndex, index);
     }
 
     public boolean booleanGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.booleanGetter(bean, beanIndex, index);
     }
 
     public float floatGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.floatGetter(bean, beanIndex, index);
     }
 
     public double doubleGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.doubleGetter(bean, beanIndex, index);
     }
 
     public Object objectGetter(Object bean, int index) {
-        throw unsupported(index);
+        return getters.objectGetter(bean, beanIndex, index);
     }
 
     public void stringSetter(Object bean, int index, String value) {

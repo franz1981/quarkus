@@ -52,6 +52,7 @@ import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropert
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyWriterModifier;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyWriters;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedSettableProperties;
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.SharedPropertyGetters;
 import io.quarkus.test.QuarkusExtensionTest;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
@@ -128,7 +129,15 @@ public class JacksonAccessorCompatibilityTest {
     @Test
     void fieldWriterReadsThroughTheBoundAccessor() {
         var key = GeneratedPropertyAccessor.memberKey(ByteField.class.getName(), "value", "B");
-        var accessor = new GeneratedPropertyAccessor(ByteField.class) {
+        var getters = new SharedPropertyGetters() {
+            @Override
+            public byte byteGetter(Object bean, int beanIndex, int index) {
+                assertThat(beanIndex).isEqualTo(3);
+                assertThat(index).isEqualTo(7);
+                return 42;
+            }
+        };
+        var accessor = new GeneratedPropertyAccessor(ByteField.class, 3, getters) {
             @Override
             public int indexOf(String memberKey) {
                 return key.equals(memberKey) ? 7 : -1;
@@ -139,11 +148,6 @@ public class JacksonAccessorCompatibilityTest {
                 return KIND_BYTE;
             }
 
-            @Override
-            public byte byteGetter(Object bean, int index) {
-                assertThat(index).isEqualTo(7);
-                return 42;
-            }
         };
         var module = new SimpleModule()
                 .setSerializerModifier(new GeneratedPropertyWriterModifier(Map.of(ByteField.class, accessor)));

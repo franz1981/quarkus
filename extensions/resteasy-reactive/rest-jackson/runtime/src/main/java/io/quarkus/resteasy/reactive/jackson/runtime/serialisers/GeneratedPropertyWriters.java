@@ -36,18 +36,24 @@ public final class GeneratedPropertyWriters {
     }
 
     abstract static class GeneratedPropertyWriter extends BeanPropertyWriter {
-        protected final GeneratedPropertyAccessor accessor;
+        protected final Class<?> beanClass;
+        protected final SharedPropertyGetters getters;
+        protected final int beanIndex;
         protected final int index;
 
         GeneratedPropertyWriter(BeanPropertyWriter base, GeneratedPropertyAccessor accessor, int index) {
             super(base);
-            this.accessor = accessor;
+            this.beanClass = accessor.beanClass();
+            this.getters = accessor.getters;
+            this.beanIndex = accessor.beanIndex;
             this.index = index;
         }
 
         GeneratedPropertyWriter(GeneratedPropertyWriter base, PropertyName name) {
             super(base, name);
-            this.accessor = base.accessor;
+            this.beanClass = base.beanClass;
+            this.getters = base.getters;
+            this.beanIndex = base.beanIndex;
             this.index = base.index;
         }
 
@@ -158,7 +164,7 @@ public final class GeneratedPropertyWriters {
                 }
             } catch (ClassCastException e) {
                 // The generated receiver cast precedes the getter. A failure inside a valid getter must propagate.
-                if (accessor.beanClass().isInstance(bean)) {
+                if (beanClass.isInstance(bean)) {
                     throw e;
                 }
                 super.serializeAsProperty(bean, gen, prov);
@@ -166,7 +172,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeStringProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            String value = accessor.stringGetter(bean, index);
+            String value = getters.stringGetter(bean, beanIndex, index);
             if (value == null || !plain(StringSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -176,7 +182,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeByteProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            byte value = accessor.byteGetter(bean, index);
+            byte value = getters.byteGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.IntLikeSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -186,7 +192,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeShortProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            short value = accessor.shortGetter(bean, index);
+            short value = getters.shortGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.ShortSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -196,7 +202,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeCharProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            char value = accessor.charGetter(bean, index);
+            char value = getters.charGetter(bean, beanIndex, index);
             if (!plain(ToStringSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -206,7 +212,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeIntProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            int value = accessor.intGetter(bean, index);
+            int value = getters.intGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.IntegerSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -216,7 +222,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeLongProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            long value = accessor.longGetter(bean, index);
+            long value = getters.longGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.LongSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -226,7 +232,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeBooleanProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            boolean value = accessor.booleanGetter(bean, index);
+            boolean value = getters.booleanGetter(bean, beanIndex, index);
             if (!plain(BooleanSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -236,7 +242,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeFloatProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            float value = accessor.floatGetter(bean, index);
+            float value = getters.floatGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.FloatSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -246,7 +252,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeDoubleProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            double value = accessor.doubleGetter(bean, index);
+            double value = getters.doubleGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.DoubleSerializer.class)) {
                 writeValue(bean, value, gen, prov);
                 return;
@@ -256,7 +262,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeObjectProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            writeValue(bean, accessor.objectGetter(bean, index), gen, prov);
+            writeValue(bean, getters.objectGetter(bean, beanIndex, index), gen, prov);
         }
 
         @Override
@@ -276,7 +282,7 @@ public final class GeneratedPropertyWriters {
                     default -> throw new IllegalStateException("Unknown property kind " + kind);
                 }
             } catch (ClassCastException e) {
-                if (accessor.beanClass().isInstance(bean)) {
+                if (beanClass.isInstance(bean)) {
                     throw e;
                 }
                 super.serializeAsElement(bean, gen, prov);
@@ -284,7 +290,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeStringElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            String value = accessor.stringGetter(bean, index);
+            String value = getters.stringGetter(bean, beanIndex, index);
             if (value == null || !plain(StringSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -293,7 +299,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeByteElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            byte value = accessor.byteGetter(bean, index);
+            byte value = getters.byteGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.IntLikeSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -302,7 +308,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeShortElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            short value = accessor.shortGetter(bean, index);
+            short value = getters.shortGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.ShortSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -311,7 +317,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeCharElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            char value = accessor.charGetter(bean, index);
+            char value = getters.charGetter(bean, beanIndex, index);
             if (!plain(ToStringSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -320,7 +326,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeIntElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            int value = accessor.intGetter(bean, index);
+            int value = getters.intGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.IntegerSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -329,7 +335,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeLongElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            long value = accessor.longGetter(bean, index);
+            long value = getters.longGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.LongSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -338,7 +344,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeBooleanElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            boolean value = accessor.booleanGetter(bean, index);
+            boolean value = getters.booleanGetter(bean, beanIndex, index);
             if (!plain(BooleanSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -347,7 +353,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeFloatElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            float value = accessor.floatGetter(bean, index);
+            float value = getters.floatGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.FloatSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -356,7 +362,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeDoubleElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            double value = accessor.doubleGetter(bean, index);
+            double value = getters.doubleGetter(bean, beanIndex, index);
             if (!plain(NumberSerializers.DoubleSerializer.class)) {
                 writeElement(bean, value, gen, prov);
                 return;
@@ -365,7 +371,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeObjectElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            writeElement(bean, accessor.objectGetter(bean, index), gen, prov);
+            writeElement(bean, getters.objectGetter(bean, beanIndex, index), gen, prov);
         }
     }
 }
