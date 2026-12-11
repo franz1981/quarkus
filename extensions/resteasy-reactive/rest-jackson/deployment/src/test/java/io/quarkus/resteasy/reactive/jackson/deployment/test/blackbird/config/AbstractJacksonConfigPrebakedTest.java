@@ -21,7 +21,6 @@ import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.module.blackbird.BlackbirdModule;
-import tools.jackson.module.blackbird.CodecProvider;
 import tools.jackson.module.blackbird.PrebakedCodecs;
 
 /**
@@ -62,12 +61,12 @@ public abstract class AbstractJacksonConfigPrebakedTest {
                         || lookup.beanClassName().equals(Item.class.getName()))
                 .toList();
         System.out.println("CONFIG-PREBAKED " + getClass().getSimpleName() + " " + lookups);
-        assertThat(lookups).extracting(PrebakedCodecs.Lookup::outcome).containsOnly(PrebakedCodecs.Outcome.HIT);
+        assertThat(lookups).extracting(PrebakedCodecs.Lookup::used).containsOnly(true);
         assertThat(lookups).extracting(lookup -> lookup.beanClassName() + "/" + lookup.direction())
-                .contains(Dto.class.getName() + "/" + CodecProvider.Direction.SERIALIZER,
-                        Dto.class.getName() + "/" + CodecProvider.Direction.DESERIALIZER,
-                        Item.class.getName() + "/" + CodecProvider.Direction.SERIALIZER,
-                        Item.class.getName() + "/" + CodecProvider.Direction.DESERIALIZER);
+                .contains(Dto.class.getName() + "/" + PrebakedCodecs.Direction.SERIALIZER,
+                        Dto.class.getName() + "/" + PrebakedCodecs.Direction.DESERIALIZER,
+                        Item.class.getName() + "/" + PrebakedCodecs.Direction.SERIALIZER,
+                        Item.class.getName() + "/" + PrebakedCodecs.Direction.DESERIALIZER);
     }
 
     /** A check of the body against the setting itself, not only against stock Jackson configured the same way. */
@@ -76,7 +75,7 @@ public abstract class AbstractJacksonConfigPrebakedTest {
 
     private PrebakedCodecs prebakedCodecs() {
         return mapper.registeredModules().stream().filter(BlackbirdModule.class::isInstance)
-                .map(module -> ((BlackbirdModule) module).codecProvider()).map(PrebakedCodecs.class::cast)
+                .map(module -> ((BlackbirdModule) module).prebakedCodecs())
                 .findFirst().orElseThrow();
     }
 

@@ -18,7 +18,6 @@ import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.module.blackbird.BlackbirdModule;
-import tools.jackson.module.blackbird.PrebakedCodecs;
 
 /**
  * A naming strategy that changes the order of alphabetically sorted properties: {@code userId} sorts before
@@ -49,10 +48,10 @@ public class NamingStrategyOrderPrebakedTest {
         String body = RestAssured.given().contentType(ContentType.JSON).body("{\"USER_ID\":\"u1\",\"USERNAME\":\"ada\"}")
                 .post("/naming/echo").then().statusCode(200).extract().asString();
         List<String> lookups = mapper.registeredModules().stream().filter(BlackbirdModule.class::isInstance)
-                .map(module -> (PrebakedCodecs) ((BlackbirdModule) module).codecProvider())
+                .map(module -> ((BlackbirdModule) module).prebakedCodecs())
                 .flatMap(codecs -> codecs.lookups().stream())
                 .filter(lookup -> lookup.beanClassName().equals(Account.class.getName()))
-                .map(lookup -> lookup.direction() + ":" + lookup.outcome()).sorted().toList();
+                .map(lookup -> lookup.direction() + ":" + (lookup.used() ? "HIT" : "NOT_USED")).sorted().toList();
         System.out.println("NAMING-ORDER body=" + body + " lookups=" + lookups);
         assertThat(body).isEqualTo("{\"USERNAME\":\"ada\",\"USER_ID\":\"u1\"}");
         assertThat(lookups).containsExactly("DESERIALIZER:HIT", "SERIALIZER:HIT");

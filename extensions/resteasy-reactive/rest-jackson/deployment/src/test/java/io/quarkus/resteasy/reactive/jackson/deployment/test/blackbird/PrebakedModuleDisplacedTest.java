@@ -58,11 +58,11 @@ public class PrebakedModuleDisplacedTest {
         assertThat(body).isEqualTo("{\"count\":2,\"name\":\"ada\"}");
         List<String> modules = mapper.registeredModules().stream()
                 .map(module -> module.getClass().getName()
-                        + (module instanceof BlackbirdModule blackbird ? "(provider=" + blackbird.codecProvider() + ")" : ""))
+                        + (module instanceof BlackbirdModule blackbird ? "(provider=" + blackbird.prebakedCodecs() + ")" : ""))
                 .toList();
         System.out.println("DISPLACED-MODULES " + modules);
         assertThat(mapper.registeredModules()).noneMatch(
-                module -> module instanceof BlackbirdModule blackbird && blackbird.codecProvider() != null);
+                module -> module instanceof BlackbirdModule blackbird && blackbird.prebakedCodecs() != null);
         assertThat(modules).anyMatch(module -> module.startsWith("tools.jackson.module.blackbird."));
     }
 

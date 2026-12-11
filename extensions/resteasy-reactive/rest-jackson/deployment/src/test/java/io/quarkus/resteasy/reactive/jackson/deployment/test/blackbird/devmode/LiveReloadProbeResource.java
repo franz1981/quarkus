@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 
 import jakarta.enterprise.inject.Instance;
@@ -75,8 +76,8 @@ public class LiveReloadProbeResource {
         line(report, "deser.loader", describe(deser.getClassLoader()));
 
         PrebakedCodecs codecs = mapper.registeredModules().stream().filter(BlackbirdModule.class::isInstance)
-                .map(module -> ((BlackbirdModule) module).codecProvider()).filter(PrebakedCodecs.class::isInstance)
-                .map(PrebakedCodecs.class::cast).findFirst().orElse(null);
+                .map(module -> ((BlackbirdModule) module).prebakedCodecs()).filter(Objects::nonNull)
+                .findFirst().orElse(null);
         if (codecs == null) {
             line(report, "provider", "none");
         } else {
@@ -84,7 +85,8 @@ public class LiveReloadProbeResource {
             line(report, "summary", codecs.summary());
             line(report, "lookups", codecs.lookups().stream()
                     .filter(lookup -> lookup.beanClassName().equals(LiveReloadProbeDto.class.getName()))
-                    .map(lookup -> lookup.direction() + ":" + lookup.outcome()).sorted().toList().toString());
+                    .map(lookup -> lookup.direction() + ":" + (lookup.used() ? "HIT" : "NOT_USED")).sorted().toList()
+                    .toString());
             // diagnostic only: Blackbird exposes neither the class loader it scans nor the index classes it found
             Field loaderField = PrebakedCodecs.class.getDeclaredField("_loader");
             loaderField.setAccessible(true);
