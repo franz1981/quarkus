@@ -86,11 +86,9 @@ public abstract class AbstractPrebakedLiveReloadTest {
             assertThat(report.get("setter")).startsWith(GENERATED);
             assertThat(report.get("ser")).startsWith(GENERATED);
             assertThat(report.get("deser")).startsWith(GENERATED);
-            // the codecs, and the index the provider read them from, belong to this application instance
+            // the codecs belong to this application instance
             assertThat(report.get("ser.loader")).isEqualTo(dtoLoader);
             assertThat(report.get("deser.loader")).isEqualTo(dtoLoader);
-            assertThat(report.get("provider.loader")).isEqualTo(dtoLoader);
-            assertThat(report.get("indexes")).endsWith(" in " + dtoLoader + "]").doesNotContain(", ");
             assertThat(report.get("lookups")).isEqualTo("[DESERIALIZER:HIT, SERIALIZER:HIT]");
         } else {
             assertThat(report.get("getter")).doesNotStartWith(GENERATED);

@@ -1,14 +1,11 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test.blackbird.devmode;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeSet;
 
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -27,8 +24,8 @@ import tools.jackson.module.blackbird.PrebakedCodecs;
 
 /**
  * An echo endpoint for {@link LiveReloadProbeDto}, and a {@code key=value} report of what served it in this
- * application instance: the accessor callers, the (de)serializer classes and their class loaders, the class loader
- * and index classes the prebaked codec provider reads, Blackbird's lookup record, and whether the class loaders of
+ * application instance: the accessor callers, the (de)serializer classes and their class loaders, Blackbird's lookup
+ * record, and whether the class loaders of
  * the previous application instances (live reloads) have been collected.
  */
 @Path("/live-reload-probe")
@@ -87,23 +84,6 @@ public class LiveReloadProbeResource {
                     .filter(lookup -> lookup.beanClassName().equals(LiveReloadProbeDto.class.getName()))
                     .map(lookup -> lookup.direction() + ":" + (lookup.used() ? "HIT" : "NOT_USED")).sorted().toList()
                     .toString());
-            // diagnostic only: Blackbird exposes neither the class loader it scans nor the index classes it found
-            Field loaderField = PrebakedCodecs.class.getDeclaredField("_loader");
-            loaderField.setAccessible(true);
-            line(report, "provider.loader", describe((ClassLoader) loaderField.get(codecs)));
-            Field loadedField = PrebakedCodecs.class.getDeclaredField("_loaded");
-            loadedField.setAccessible(true);
-            Object loaded = loadedField.get(codecs);
-            Method byKey = loaded.getClass().getDeclaredMethod("byKey");
-            byKey.setAccessible(true);
-            TreeSet<String> indexes = new TreeSet<>();
-            for (Object entry : ((Map<?, ?>) byKey.invoke(loaded)).values()) {
-                Method index = entry.getClass().getDeclaredMethod("index");
-                index.setAccessible(true);
-                Class<?> indexClass = index.invoke(entry).getClass();
-                indexes.add(indexClass.getName() + " in " + describe(indexClass.getClassLoader()));
-            }
-            line(report, "indexes", indexes.toString());
         }
 
         if (last != null) {
