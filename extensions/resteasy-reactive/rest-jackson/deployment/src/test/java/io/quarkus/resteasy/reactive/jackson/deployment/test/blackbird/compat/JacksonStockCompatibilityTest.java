@@ -343,7 +343,7 @@ public class JacksonStockCompatibilityTest {
     }
 
     @Test
-    void valueCodecsKeepGeneratedAccessEligible() {
+    void appliesValueCodecsOfAModule() {
         var module = new SimpleModule()
                 .addSerializer(Integer.class, ToStringSerializer.instance)
                 .addDeserializer(int.class, new ValueDeserializer<Integer>() {
@@ -576,12 +576,12 @@ public class JacksonStockCompatibilityTest {
     }
 
     @Test
-    void usesGeneratedPublicGetter() {
+    void writesPublicGetter() {
         assertThat(compareWithDatabind(m -> m.writeValueAsString(new Bean()))).isEqualTo("{\"value\":2}");
     }
 
     @Test
-    void renamedGetterKeepsGeneratedAccessor() {
+    void mixInRenamesGetter() {
         assertThat(compareWithDatabind(b -> b.addMixIn(Bean.class, Renamed.class), m -> m.writeValueAsString(new Bean())))
                 .isEqualTo("{\"renamed\":2}");
     }
@@ -606,7 +606,7 @@ public class JacksonStockCompatibilityTest {
     }
 
     @Test
-    void mixesGeneratedAndNonPublicGetters() {
+    void mixesPublicAndNonPublicGetters() {
         assertThat(compareWithDatabind(b -> b.addMixIn(Bean.class, Mixed.class),
                 m -> m.readTree(m.writeValueAsBytes(new Bean())).toString()))
                 .isEqualTo("{\"secret\":\"s\",\"value\":2}");
@@ -640,7 +640,7 @@ public class JacksonStockCompatibilityTest {
     }
 
     @Test
-    void unwrappedNestedWriterKeepsGeneratedAccessorAfterRenaming() {
+    void writesUnwrappedNestedBean() {
         assertThat(compareWithDatabind(m -> {
             var wrapper = new CompatFixtures.UnwrappedBean();
             wrapper.bean = new Bean();
