@@ -46,7 +46,6 @@ public class PrebakedBlackbirdCodecTest {
         String getterCaller = Greeting.lastGetterCaller;
         assertEquals(STOCK.writeValueAsString(GreetingResource.greeting()), body);
         Class<?> serializer = mapper._serializationContext().findTypedValueSerializer(Greeting.class, true).getClass();
-        System.out.println("PREBAKED-CHECK getter called by " + getterCaller + ", serializer " + serializer.getName());
         assertPrebaked(getterCaller);
         assertPrebaked(serializer.getName());
         assertFalse(serializer.isHidden());
@@ -61,7 +60,6 @@ public class PrebakedBlackbirdCodecTest {
         assertEquals(STOCK.writeValueAsString(STOCK.readValue(json, Greeting.class)), body);
         Class<?> deserializer = mapper._deserializationContext()
                 .findRootValueDeserializer(mapper.constructType(Greeting.class)).getClass();
-        System.out.println("PREBAKED-CHECK setter called by " + setterCaller + ", deserializer " + deserializer.getName());
         assertPrebaked(setterCaller);
         assertPrebaked(deserializer.getName());
         assertFalse(deserializer.isHidden());
@@ -71,8 +69,6 @@ public class PrebakedBlackbirdCodecTest {
     @Test
     void checksRejectStockJackson() {
         STOCK.readValue(STOCK.writeValueAsString(GreetingResource.greeting()), Greeting.class);
-        System.out.println("PREBAKED-CHECK control (stock mapper): getter called by " + Greeting.lastGetterCaller
-                + ", setter called by " + Greeting.lastSetterCaller);
         assertFalse(Greeting.lastGetterCaller.startsWith(CODEC_PACKAGE), Greeting.lastGetterCaller);
         assertFalse(Greeting.lastSetterCaller.startsWith(CODEC_PACKAGE), Greeting.lastSetterCaller);
         assertFalse(STOCK._serializationContext().findTypedValueSerializer(Greeting.class, true).getClass().getName()

@@ -1749,23 +1749,15 @@ To align with this approach, configure your application to minimize reflection b
 
 This feature is introduced as a Technology Preview and is disabled by default.
 
-By eliminating reliance on reflection during deserialization, applications can achieve better performance and reduced memory consumption, particularly for native applications where reflection can introduce overhead.
 If you implement this feature, run tests to assess its effect on your applications.
 
 To enable this feature, set the <<quarkus-rest-jackson_quarkus-rest-jackson-optimization-enable-reflection-free-serializers,`quarkus.rest.jackson.optimization.enable-reflection-free-serializers`>> configuration property to `true`:
 
 `quarkus.rest.jackson.optimization.enable-reflection-free-serializers=true`.
 
-Setting this property applies reflection-free optimization to deserialization and serialization.
-
-When enabled, {project-name} finds the classes that REST endpoints return or accept as request bodies (and the classes reachable from their properties) and asks the Jackson Blackbird module to generate its serializers and deserializers for them at build time. At run time, Blackbird uses a generated codec for a class only when the application's `ObjectMapper` would build exactly the same codec; Blackbird alone decides which classes and properties get a generated codec. Every other class is handled by Jackson as usual, with the same JSON output.
+When enabled, {project-name} collects at build time the classes that REST endpoints return or accept, and the application classes reachable from them, and passes them to the Jackson Blackbird module, which decides which of them get a generated serializer or deserializer (a codec). At run time, Blackbird uses a generated codec for a class only when the application's `ObjectMapper` would build exactly the same codec. Every other class is handled by Jackson as usual, with the same JSON output.
 
 Developers can further customize JSON processing by implementing the `JsonMapperBuilderCustomizer` interface. This interface allows fine-grained control over the `JsonMapper.Builder`, enabling the registration of custom serializers and deserializers. The codecs are generated at build time for the `quarkus.jackson.*` configuration only: a class whose serialization a customizer changes (for example its property inclusion or visibility) is handled by Jackson as usual instead of by a generated codec.
-
-[NOTE]
-====
-No codecs are generated for Kotlin classes: they are always handled by Jackson and its Kotlin module, which supports Kotlin-specific features such as default parameter values and non-null type enforcement.
-====
 
 ===== Completely customized per method serialization/deserialization
 

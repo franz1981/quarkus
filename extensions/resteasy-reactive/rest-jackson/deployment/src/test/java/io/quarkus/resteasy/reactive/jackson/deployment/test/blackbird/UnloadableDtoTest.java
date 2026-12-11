@@ -20,11 +20,9 @@ import io.restassured.RestAssured;
  * A DTO reached from an endpoint signature that cannot be loaded at build time (as with a type of an absent optional
  * dependency) is skipped with a debug message; the build does not fail and the other endpoints work.
  * <p>
- * The classes involved exist only in the application, as class files written here: a resource whose endpoint returns
- * {@code GeneratedHolder}, whose field type {@code GeneratedUnloadable} names an interface as its superclass, so
- * loading it fails with {@link IncompatibleClassChangeError}, a {@link LinkageError}. Compiled test classes cannot
- * serve: they stay visible to the build's class loader and win over a class file of the same name in the application.
- * A superclass that exists nowhere cannot serve either: ArC fails the build first, as the superclass is not indexed.
+ * The classes involved are class files written here, so that they exist only in the application: an endpoint returns
+ * {@code GeneratedHolder}, whose field type {@code GeneratedUnloadable} names an interface as its superclass, so loading
+ * it fails with {@link IncompatibleClassChangeError}.
  */
 public class UnloadableDtoTest {
 

@@ -418,8 +418,7 @@ public class ResteasyReactiveJacksonProcessor {
             }
         }
 
-        // Blackbird decides which of these get a prebaked codec, and the run-time mapper uses one only when it plans
-        // the bean like this build-time mapper; otherwise that bean is handled by stock Jackson.
+        // the candidates: the endpoint types and the indexed classes they reach; Blackbird decides which get a codec
         ClassLoader tccl = Thread.currentThread().getContextClassLoader();
         List<Class<?>> types = new ArrayList<>();
         for (ClassInfo dto : new JacksonDtoDiscovery(index.getIndex()).discoverTypes(roots)) {
@@ -440,7 +439,7 @@ public class ResteasyReactiveJacksonProcessor {
             codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
                     (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(), reason));
         } catch (IllegalStateException e) {
-            // Blackbird throws only when this JDK cannot emit codecs; the message names its requirement
+            // the build JDK cannot emit codecs
             throw new IllegalStateException(
                     "quarkus.rest.jackson.optimization.enable-reflection-free-serializers is enabled: " + e.getMessage(), e);
         }

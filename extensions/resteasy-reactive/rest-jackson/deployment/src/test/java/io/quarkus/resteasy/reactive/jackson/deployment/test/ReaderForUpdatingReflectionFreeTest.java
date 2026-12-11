@@ -42,8 +42,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * When Jackson is asked to update an existing instance (e.g. with {@code ObjectMapper#readerForUpdating}, as typically
  * done to apply a JSON merge patch) it invokes {@code ValueDeserializer#deserialize(JsonParser, DeserializationContext, T)}.
- * A deserializer that ignores the provided instance and creates a brand new one (as the previous generated
- * reflection-free deserializers did) loses every property not present in the patch.
+ * A deserializer that ignores the provided instance and creates a brand new one loses every property not present in
+ * the patch.
  */
 public class ReaderForUpdatingReflectionFreeTest {
 
@@ -82,7 +82,6 @@ public class ReaderForUpdatingReflectionFreeTest {
 
     @Test
     void treeDeserializerUpdatesOnlyGivenProperties() {
-        // the @JsonUnwrapped field makes the generated deserializer use the tree-based approach
         patch("shop", "{\"address_city\": \"Rome\"}")
                 .body("name", is("Bookshop"))
                 .body("address_city", is("Rome"));
@@ -198,7 +197,7 @@ public class ReaderForUpdatingReflectionFreeTest {
         @Inject
         ObjectMapper objectMapper;
 
-        // the body parameters of these methods are what triggers the generation of the reflection-free deserializers
+        // the body parameters of these methods make their types candidates for prebaked codecs
         @POST
         @Path("book")
         public Book create(Book book) {
