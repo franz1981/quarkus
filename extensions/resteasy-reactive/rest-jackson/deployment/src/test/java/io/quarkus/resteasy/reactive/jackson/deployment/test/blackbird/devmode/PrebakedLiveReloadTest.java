@@ -74,7 +74,7 @@ public class PrebakedLiveReloadTest {
         String dtoLoader = report.get("dto.loader");
         assertThat(report.get("ser.loader")).isEqualTo(dtoLoader);
         assertThat(report.get("deser.loader")).isEqualTo(dtoLoader);
-        assertThat(report.get("lookups")).isEqualTo("[DESERIALIZER used, SERIALIZER used]");
+        assertThat(report.get("lookups")).isEqualTo("[DESERIALIZER found, SERIALIZER found]");
         return dtoLoader;
     }
 }

@@ -23,7 +23,7 @@ import tools.jackson.module.blackbird.BlackbirdModule;
  * A naming strategy that changes the order of alphabetically sorted properties: {@code userId} sorts before
  * {@code username}, but {@code USERNAME} before {@code USER_ID}. A build-time mapper without the configured strategy
  * would plan the serializer with the other order, and Blackbird would not use the prebaked codec at run time. With the
- * strategy, the body has the configured names in the configured order and both prebaked codecs are used.
+ * strategy, the body has the configured names in the configured order and both prebaked codecs are found.
  */
 public class NamingStrategyOrderPrebakedTest {
 
@@ -51,9 +51,9 @@ public class NamingStrategyOrderPrebakedTest {
                 .map(module -> ((BlackbirdModule) module).prebakedCodecs())
                 .flatMap(codecs -> codecs.lookups().stream())
                 .filter(lookup -> lookup.beanClassName().equals(Account.class.getName()))
-                .map(lookup -> lookup.direction() + (lookup.used() ? " used" : " not used")).sorted().toList();
+                .map(lookup -> lookup.direction() + (lookup.found() ? " found" : " not found")).sorted().toList();
         assertThat(body).isEqualTo("{\"USERNAME\":\"ada\",\"USER_ID\":\"u1\"}");
-        assertThat(lookups).containsExactly("DESERIALIZER used", "SERIALIZER used");
+        assertThat(lookups).containsExactly("DESERIALIZER found", "SERIALIZER found");
     }
 
     @Path("/naming")

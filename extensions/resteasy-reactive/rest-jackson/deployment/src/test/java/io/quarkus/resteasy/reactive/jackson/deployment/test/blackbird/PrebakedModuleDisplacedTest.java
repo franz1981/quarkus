@@ -73,7 +73,7 @@ public class PrebakedModuleDisplacedTest {
         System.out.println("DISPLACED-LOOKUPS " + lookups);
         assertThat(lookups).extracting(PrebakedCodecs.Lookup::direction)
                 .containsExactlyInAnyOrder(PrebakedCodecs.Direction.SERIALIZER, PrebakedCodecs.Direction.DESERIALIZER);
-        assertThat(lookups).extracting(PrebakedCodecs.Lookup::used).containsOnly(true);
+        assertThat(lookups).extracting(PrebakedCodecs.Lookup::found).containsOnly(true);
     }
 
     @Singleton

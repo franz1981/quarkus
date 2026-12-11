@@ -54,7 +54,7 @@ public class LiveReloadProbeResource {
                 .map(module -> ((BlackbirdModule) module).prebakedCodecs()).filter(Objects::nonNull)
                 .flatMap(codecs -> codecs.lookups().stream())
                 .filter(lookup -> lookup.beanClassName().equals(LiveReloadProbeDto.class.getName()))
-                .map(lookup -> lookup.direction() + (lookup.used() ? " used" : " not used")).sorted().toList();
+                .map(lookup -> lookup.direction() + (lookup.found() ? " found" : " not found")).sorted().toList();
         return "dto.loader=" + LiveReloadProbeDto.class.getClassLoader() + "\n"
                 + "getter=" + LiveReloadProbeDto.lastGetterCaller + "\n"
                 + "setter=" + LiveReloadProbeDto.lastSetterCaller + "\n"

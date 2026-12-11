@@ -52,12 +52,12 @@ public class PrebakedBlackbirdCustomizer implements JsonMapperBuilderCustomizer 
     void logLookups() {
         PrebakedCodecs codecs = module.prebakedCodecs();
         LOG.info(codecs.summary());
-        if (!codecs.lookups().isEmpty() && codecs.lookups().stream().noneMatch(PrebakedCodecs.Lookup::used)) {
-            LOG.warnf("%s is enabled, but no bean used a prebaked codec: %s", FLAG, codecs.summary());
+        if (!codecs.lookups().isEmpty() && codecs.lookups().stream().noneMatch(PrebakedCodecs.Lookup::found)) {
+            LOG.warnf("%s is enabled, but no prebaked codec was found for any bean: %s", FLAG, codecs.summary());
         }
         for (PrebakedCodecs.Lookup lookup : codecs.lookups()) {
-            if (!lookup.used()) {
-                LOG.debugf("Blackbird codec lookup without a hit: %s", lookup);
+            if (!lookup.found()) {
+                LOG.debugf("Blackbird codec lookup not found: %s", lookup);
             }
         }
     }
