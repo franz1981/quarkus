@@ -55,9 +55,7 @@ import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.deployment.builditem.GeneratedClassBuildItem;
-import io.quarkus.deployment.builditem.GeneratedServiceProviderBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
-import io.quarkus.deployment.builditem.nativeimage.ServiceProviderBuildItem;
 import io.quarkus.jackson.deployment.JacksonProcessor;
 import io.quarkus.jackson.runtime.ConfigurationCustomizer;
 import io.quarkus.jackson.runtime.JacksonBeanCreator;
@@ -100,7 +98,6 @@ import io.vertx.core.json.JsonObject;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.module.blackbird.CodecIndex;
 import tools.jackson.module.blackbird.StaticCodecGenerator;
 
 public class ResteasyReactiveJacksonProcessor {
@@ -396,8 +393,7 @@ public class ResteasyReactiveJacksonProcessor {
             CombinedIndexBuildItem index, List<ResponseTypeUnwrapperBuildItem> responseTypeUnwrappers,
             JacksonBuildTimeConfig jacksonConfig,
             BuildProducer<GeneratedClassBuildItem> generatedClasses,
-            BuildProducer<GeneratedServiceProviderBuildItem> generatedServiceProviders,
-            BuildProducer<ServiceProviderBuildItem> nativeServiceProviders) {
+            BuildProducer<ReflectiveClassBuildItem> reflectiveClasses) {
 
         Set<DotName> additionalUnwrapTypes = new HashSet<>();
         for (ResponseTypeUnwrapperBuildItem item : responseTypeUnwrappers) {
@@ -449,17 +445,12 @@ public class ResteasyReactiveJacksonProcessor {
                     "quarkus.rest.jackson.optimization.enable-reflection-free-serializers is enabled: " + e.getMessage(), e);
         }
         codecs.files().forEach((path, bytes) -> {
-            if (path.endsWith(".class")) {
-                String className = path.substring(0, path.length() - ".class".length()).replace('/', '.');
-                // application class: the codecs link the DTO classes
-                generatedClasses.produce(new GeneratedClassBuildItem(true, className, bytes));
-            }
+            String className = path.substring(0, path.length() - ".class".length()).replace('/', '.');
+            // application class: the codecs link the DTO classes
+            generatedClasses.produce(new GeneratedClassBuildItem(true, className, bytes));
         });
-        // the only other file is the META-INF/services entry for the index, which Quarkus wants as a build item
-        generatedServiceProviders.produce(
-                new GeneratedServiceProviderBuildItem(CodecIndex.class.getName(), codecs.indexClassName()));
-        // native: Quarkus disables GraalVM's own ServiceLoader support, so the index must be registered explicitly
-        nativeServiceProviders.produce(new ServiceProviderBuildItem(CodecIndex.class.getName(), codecs.indexClassName()));
+        // native: Blackbird loads a codec by its class name and calls its constructor reflectively
+        reflectiveClasses.produce(ReflectiveClassBuildItem.builder(codecs.classNames()).constructors().build());
     }
 
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
