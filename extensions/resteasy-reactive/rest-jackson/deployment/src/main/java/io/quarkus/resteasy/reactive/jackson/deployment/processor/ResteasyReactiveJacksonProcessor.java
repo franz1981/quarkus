@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.PATCH;
@@ -436,27 +435,21 @@ public class ResteasyReactiveJacksonProcessor {
         new ConfigurationCustomizer(jacksonConfig, JacksonBeanCreator.jacksonSupport(
                 JacksonProcessor.determinePropertyNamingStrategyClassName(jacksonConfig).orElse(null)))
                 .customize(buildTimeMapper);
-        // Blackbird loads a bean's codec through the bean's class loader: the codec of an application class is an
-        // application class, that of a dependency class is not (in dev and test mode it then sits beside its bean)
-        for (Map.Entry<Boolean, List<Class<?>>> origin : types.stream()
-                .collect(Collectors.partitioningBy(type -> QuarkusClassLoader.isApplicationClass(type.getName())))
-                .entrySet()) {
-            StaticCodecGenerator.Result codecs;
-            try {
-                codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), origin.getValue(),
-                        (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(),
-                                reason));
-            } catch (IllegalStateException e) {
-                // the build JDK cannot emit codecs
-                throw new IllegalStateException(
-                        "quarkus.rest.jackson.optimization.enable-reflection-free-serializers is enabled: " + e.getMessage(),
-                        e);
-            }
-            codecs.files().forEach((path, bytes) -> generatedClasses.produce(new GeneratedClassBuildItem(origin.getKey(),
-                    path.substring(0, path.length() - ".class".length()).replace('/', '.'), bytes)));
-            // native: Blackbird loads a codec by its class name and calls its constructor reflectively
-            reflectiveClasses.produce(ReflectiveClassBuildItem.builder(codecs.classNames()).constructors().build());
+        StaticCodecGenerator.Result codecs;
+        try {
+            codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
+                    (type, reason) -> log.debugf("Blackbird generated no codec for root %s: %s", type.getTypeName(), reason));
+        } catch (IllegalStateException e) {
+            // the build JDK cannot emit codecs
+            throw new IllegalStateException(
+                    "quarkus.rest.jackson.optimization.enable-reflection-free-serializers is enabled: " + e.getMessage(), e);
         }
+        // Blackbird loads each codec through the class loader of its owner class: an application class when that one is
+        codecs.classNames().forEach((className, owner) -> generatedClasses.produce(new GeneratedClassBuildItem(
+                QuarkusClassLoader.isApplicationClass(owner), className,
+                codecs.files().get(className.replace('.', '/') + ".class"))));
+        // native: Blackbird loads a codec by its class name and calls its constructor reflectively
+        reflectiveClasses.produce(ReflectiveClassBuildItem.builder(codecs.classNames().keySet()).constructors().build());
     }
 
     @BuildStep(onlyIf = JacksonOptimizationConfig.IsReflectionFreeSerializersEnabled.class)
