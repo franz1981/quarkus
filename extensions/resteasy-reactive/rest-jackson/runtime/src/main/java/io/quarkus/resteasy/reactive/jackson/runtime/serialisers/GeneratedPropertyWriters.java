@@ -124,75 +124,93 @@ public final class GeneratedPropertyWriters {
 
         private void writeScalar(Object bean, JsonGenerator gen, boolean named) {
             switch (kind) {
-                case GeneratedPropertyAccessor.KIND_STRING -> {
-                    String value = getters.stringGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    if (value == null) {
-                        gen.writeNull();
-                    } else {
-                        gen.writeString(value);
-                    }
-                }
-                case GeneratedPropertyAccessor.KIND_BYTE -> {
-                    byte value = getters.byteGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeNumber((int) value);
-                }
-                case GeneratedPropertyAccessor.KIND_SHORT -> {
-                    short value = getters.shortGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeNumber(value);
-                }
-                case GeneratedPropertyAccessor.KIND_CHAR -> {
-                    char value = getters.charGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeString(Character.toString(value));
-                }
-                case GeneratedPropertyAccessor.KIND_INT -> {
-                    int value = getters.intGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeNumber(value);
-                }
-                case GeneratedPropertyAccessor.KIND_LONG -> {
-                    long value = getters.longGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeNumber(value);
-                }
-                case GeneratedPropertyAccessor.KIND_BOOLEAN -> {
-                    boolean value = getters.booleanGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeBoolean(value);
-                }
-                case GeneratedPropertyAccessor.KIND_FLOAT -> {
-                    float value = getters.floatGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeNumber(value);
-                }
-                case GeneratedPropertyAccessor.KIND_DOUBLE -> {
-                    double value = getters.doubleGetter(bean, beanIndex, index);
-                    if (named) {
-                        gen.writeName(_name);
-                    }
-                    gen.writeNumber(value);
-                }
+                case GeneratedPropertyAccessor.KIND_STRING -> writeString(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_BYTE -> writeByte(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_SHORT -> writeShort(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_CHAR -> writeChar(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_INT -> writeInt(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_LONG -> writeLong(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_BOOLEAN -> writeBoolean(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_FLOAT -> writeFloat(bean, gen, named);
+                case GeneratedPropertyAccessor.KIND_DOUBLE -> writeDouble(bean, gen, named);
                 default -> throw new IllegalStateException("Unknown property kind " + kind);
             }
+        }
+
+        private void writeString(Object bean, JsonGenerator gen, boolean named) {
+            String value = getters.stringGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            if (value == null) {
+                gen.writeNull();
+            } else {
+                gen.writeString(value);
+            }
+        }
+
+        private void writeByte(Object bean, JsonGenerator gen, boolean named) {
+            byte value = getters.byteGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeNumber((int) value);
+        }
+
+        private void writeShort(Object bean, JsonGenerator gen, boolean named) {
+            short value = getters.shortGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeNumber(value);
+        }
+
+        private void writeChar(Object bean, JsonGenerator gen, boolean named) {
+            char value = getters.charGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeString(Character.toString(value));
+        }
+
+        private void writeInt(Object bean, JsonGenerator gen, boolean named) {
+            int value = getters.intGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeNumber(value);
+        }
+
+        private void writeLong(Object bean, JsonGenerator gen, boolean named) {
+            long value = getters.longGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeNumber(value);
+        }
+
+        private void writeBoolean(Object bean, JsonGenerator gen, boolean named) {
+            boolean value = getters.booleanGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeBoolean(value);
+        }
+
+        private void writeFloat(Object bean, JsonGenerator gen, boolean named) {
+            float value = getters.floatGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeNumber(value);
+        }
+
+        private void writeDouble(Object bean, JsonGenerator gen, boolean named) {
+            double value = getters.doubleGetter(bean, beanIndex, index);
+            if (named) {
+                gen.writeName(_name);
+            }
+            gen.writeNumber(value);
         }
     }
 }
