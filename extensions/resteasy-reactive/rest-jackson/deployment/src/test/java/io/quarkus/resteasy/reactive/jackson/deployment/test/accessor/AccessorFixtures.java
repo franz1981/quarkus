@@ -26,6 +26,9 @@ import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
 
 import io.quarkus.resteasy.reactive.jackson.deployment.test.accessor.other.InheritedSetter;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.deser.jdk.StringDeserializer;
@@ -269,6 +272,10 @@ public class AccessorFixtures {
     public static class Inherited extends Fields {
     }
 
+    @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "value")
+    abstract static class PropertyId {
+    }
+
     abstract static class IdentifiedField {
         @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "id")
         @JsonDeserialize(using = StringDeserializer.class)
@@ -293,6 +300,7 @@ public class AccessorFixtures {
 
     public record Command(int id, String filter) {
         public String getOptions() {
+            hit("getOptions");
             return null;
         }
 
@@ -300,6 +308,18 @@ public class AccessorFixtures {
         public void setOptions(String value) {
             hit("options");
             throw new IllegalArgumentException("options rejected");
+        }
+    }
+
+    abstract static class CustomNullOptions {
+        @JsonSerialize(nullsUsing = MissingValue.class)
+        abstract String getOptions();
+    }
+
+    public static class MissingValue extends ValueSerializer<Object> {
+        @Override
+        public void serialize(Object value, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeString("missing");
         }
     }
 
@@ -498,6 +518,11 @@ public class AccessorFixtures {
     abstract static class ExtraKeys {
         @JsonAnyGetter
         abstract Map<String, String> labels();
+    }
+
+    abstract static class TypedValue {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY)
+        abstract Number getValue();
     }
 
     abstract static class Converted {

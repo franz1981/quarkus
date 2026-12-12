@@ -10,17 +10,16 @@ import tools.jackson.core.json.async.NonBlockingByteBufferJsonParser;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.deser.SettableBeanProperty;
+import tools.jackson.databind.deser.impl.MethodProperty;
 import tools.jackson.databind.deser.impl.NullsConstantProvider;
 import tools.jackson.databind.deser.jdk.NumberDeserializers;
-import tools.jackson.databind.deser.jdk.StringDeserializer;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.ObjectIdInfo;
 
 /**
- * {@link SettableBeanProperty} implementations that write the value through a {@link GeneratedPropertyAccessor}
- * instead of reflection. A scalar is read straight from the parser only when Jackson picked its own default
- * deserializer for the property and there is no polymorphic type deserializer or view. For primitive properties,
- * the original Jackson property handles the entire read and assignment when the direct path does not apply.
+ * Binds generated reference setters to Jackson's {@link MethodProperty}. For primitives a specialized property
+ * reads the scalar straight from the parser when Jackson picked its default deserializer and there is no
+ * polymorphic type deserializer or active view. Otherwise Jackson handles the entire read and assignment.
  */
 public final class GeneratedSettableProperties {
 
@@ -30,7 +29,11 @@ public final class GeneratedSettableProperties {
     public static SettableBeanProperty create(SettableBeanProperty delegate, GeneratedPropertyAccessor accessor,
             int index, int kind) {
         return switch (kind) {
-            case GeneratedPropertyAccessor.KIND_STRING -> new StringProperty(delegate, accessor, index);
+            case GeneratedPropertyAccessor.KIND_STRING,
+                    GeneratedPropertyAccessor.KIND_OBJECT ->
+                delegate instanceof MethodProperty property
+                        ? bindReferenceSetter(property, accessor, index, kind)
+                        : delegate;
             case GeneratedPropertyAccessor.KIND_BYTE -> new ByteProperty(delegate, accessor, index);
             case GeneratedPropertyAccessor.KIND_SHORT -> new ShortProperty(delegate, accessor, index);
             case GeneratedPropertyAccessor.KIND_CHAR -> new CharProperty(delegate, accessor, index);
@@ -39,9 +42,27 @@ public final class GeneratedSettableProperties {
             case GeneratedPropertyAccessor.KIND_BOOLEAN -> new BooleanProperty(delegate, accessor, index);
             case GeneratedPropertyAccessor.KIND_FLOAT -> new FloatProperty(delegate, accessor, index);
             case GeneratedPropertyAccessor.KIND_DOUBLE -> new DoubleProperty(delegate, accessor, index);
-            case GeneratedPropertyAccessor.KIND_OBJECT -> new ObjectProperty(delegate, accessor, index);
             default -> delegate;
         };
+    }
+
+    private static MethodProperty bindReferenceSetter(MethodProperty property, GeneratedPropertyAccessor accessor, int index,
+            int kind) {
+        var member = property.getMember();
+        Class<?> parameterType = member instanceof AnnotatedMethod method ? method.getRawParameterType(0) : member.getRawType();
+        return property.withValueSetter((bean, value) -> {
+            // Generated access casts to the bound bean and the erased member type. Let Jackson handle any
+            // mismatch with its original parser, and never retry a setter after it has started executing.
+            if (!accessor.beanClass().isInstance(bean) || (value != null && !parameterType.isInstance(value))) {
+                return false;
+            }
+            if (kind == GeneratedPropertyAccessor.KIND_STRING) {
+                accessor.setters().stringSetter(bean, accessor.beanIndex, index, (String) value);
+            } else {
+                accessor.setters().objectSetter(bean, accessor.beanIndex, index, value);
+            }
+            return true;
+        });
     }
 
     abstract static class GeneratedSettableProperty extends SettableBeanProperty.Delegating {
@@ -63,7 +84,7 @@ public final class GeneratedSettableProperties {
             this.beanIndex = accessor.beanIndex;
             this.index = index;
             this.skipNulls = NullsConstantProvider.isSkipper(_nullProvider);
-            this.hasDefaultScalarDeserializer = defaultValueDeserializer != null && _valueTypeDeserializer == null
+            this.hasDefaultScalarDeserializer = _valueTypeDeserializer == null
                     && _valueDeserializer != null && _valueDeserializer.getClass() == defaultValueDeserializer;
         }
 
@@ -97,30 +118,6 @@ public final class GeneratedSettableProperties {
         protected final boolean canReadScalarDirectly(DeserializationContext ctxt) {
             // A property can have a view matcher even when the reader has no active view.
             return hasDefaultScalarDeserializer && ctxt.getActiveView() == null;
-        }
-
-        /** {@code MethodProperty#deserializeAndSet}, with the value written through the accessor. */
-        @Override
-        public void deserializeAndSet(JsonParser p, DeserializationContext ctxt, Object bean) {
-            Object value;
-            if (p.hasToken(JsonToken.VALUE_NULL)) {
-                if (skipNulls) {
-                    return;
-                }
-                value = _nullProvider.getNullValue(ctxt);
-            } else if (_valueTypeDeserializer == null) {
-                value = _valueDeserializer.deserialize(p, ctxt);
-                if (value == null) {
-                    if (skipNulls) {
-                        return;
-                    }
-                    value = _nullProvider.getNullValue(ctxt);
-                }
-            } else {
-                value = _valueDeserializer.deserializeWithType(p, ctxt, _valueTypeDeserializer);
-            }
-            // MethodProperty assigns the result of typed deserialization even when it resolves to null.
-            setValue(p, ctxt, bean, value);
         }
 
         @Override
@@ -169,49 +166,6 @@ public final class GeneratedSettableProperties {
             return instance;
         }
 
-    }
-
-    static final class StringProperty extends GeneratedSettableProperty {
-
-        StringProperty(SettableBeanProperty d, GeneratedPropertyAccessor a, int i) {
-            super(d, a, i, StringDeserializer.class);
-        }
-
-        @Override
-        protected GeneratedSettableProperty withDelegate(SettableBeanProperty d) {
-            return new StringProperty(d, accessor, index);
-        }
-
-        @Override
-        public void deserializeAndSet(JsonParser p, DeserializationContext ctxt, Object bean) {
-            if (canReadScalarDirectly(ctxt) && p.hasToken(JsonToken.VALUE_STRING)) {
-                String value = p.getString();
-                if (value != null) {
-                    write(p, ctxt, bean, value);
-                } else if (!skipNulls) {
-                    setValue(p, ctxt, bean, _nullProvider.getNullValue(ctxt));
-                }
-                return;
-            }
-            super.deserializeAndSet(p, ctxt, bean);
-        }
-
-        @Override
-        protected void setValue(JsonParser parser, DeserializationContext ctxt, Object instance, Object value) {
-            if (value == null || value instanceof String) {
-                write(parser, ctxt, instance, (String) value);
-            } else {
-                setWithJackson(parser, ctxt, instance, value);
-            }
-        }
-
-        private void write(JsonParser parser, DeserializationContext ctxt, Object bean, String value) {
-            try {
-                setters.stringSetter(bean, beanIndex, index, value);
-            } catch (Throwable failure) {
-                handleSetterFailure(parser, ctxt, bean, value, failure);
-            }
-        }
     }
 
     static final class ByteProperty extends GeneratedSettableProperty {
@@ -525,37 +479,6 @@ public final class GeneratedSettableProperties {
                 setters.doubleSetter(bean, beanIndex, index, value);
             } catch (Throwable failure) {
                 handleSetterFailure(parser, ctxt, bean, value, failure);
-            }
-        }
-    }
-
-    static final class ObjectProperty extends GeneratedSettableProperty {
-
-        ObjectProperty(SettableBeanProperty d, GeneratedPropertyAccessor a, int i) {
-            super(d, a, i, null);
-        }
-
-        @Override
-        protected GeneratedSettableProperty withDelegate(SettableBeanProperty d) {
-            return new ObjectProperty(d, accessor, index);
-        }
-
-        @Override
-        protected void setValue(JsonParser parser, DeserializationContext ctxt, Object instance, Object value) {
-            try {
-                setters.objectSetter(instance, beanIndex, index, value);
-            } catch (Throwable failure) {
-                if (failure instanceof ClassCastException && value != null) {
-                    var member = delegate.getMember();
-                    Class<?> targetType = member instanceof AnnotatedMethod method ? method.getRawParameterType(0)
-                            : member.getRawType();
-                    // The generated cast failed before assignment. Let Jackson report the incompatible argument.
-                    if (!targetType.isInstance(value)) {
-                        setWithJackson(parser, ctxt, instance, value);
-                        return;
-                    }
-                }
-                handleSetterFailure(parser, ctxt, instance, value, failure);
             }
         }
     }

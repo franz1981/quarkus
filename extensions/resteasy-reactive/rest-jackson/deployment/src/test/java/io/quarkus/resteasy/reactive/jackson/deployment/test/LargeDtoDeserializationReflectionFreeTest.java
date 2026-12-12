@@ -23,8 +23,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.PropertyName;
-import tools.jackson.databind.deser.bean.BeanDeserializerBase;
 
 /** Checks that large endpoint DTOs can still be processed when the optimization is enabled. */
 public class LargeDtoDeserializationReflectionFreeTest {
@@ -48,10 +46,19 @@ public class LargeDtoDeserializationReflectionFreeTest {
 
     @Test
     public void bindsGeneratedAccessForTheLargeDto() {
-        var deserializer = (BeanDeserializerBase) mapper._deserializationContext()
-                .findRootValueDeserializer(mapper.constructType(Large.class));
-        var setter = deserializer.findProperty(PropertyName.construct("p299"));
-        assertThat(setter.getClass().getName()).contains("GeneratedSettableProperties");
+        var bean = new Large() {
+            String setterCaller;
+
+            @Override
+            public void setP299(Part value) {
+                setterCaller = StackWalker.getInstance()
+                        .walk(frames -> frames.skip(1).findFirst().orElseThrow().getClassName());
+                super.setP299(value);
+            }
+        };
+        mapper.readerFor(Large.class).withValueToUpdate(bean).readValue("{\"p299\":{\"name\":\"last\"}}");
+        assertThat(bean.setterCaller).startsWith("io.quarkus.generated.jackson.SharedSetters");
+        assertThat(bean.p299.name).isEqualTo("last");
     }
 
     @Test
@@ -395,5 +402,9 @@ public class LargeDtoDeserializationReflectionFreeTest {
         public Part p297;
         public Part p298;
         public Part p299;
+
+        public void setP299(Part value) {
+            p299 = value;
+        }
     }
 }

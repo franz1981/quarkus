@@ -45,13 +45,14 @@ public class JsonSerializationTest {
     void mixedAccess(String countToken, String countSetter) {
         RestAssured.given()
                 .contentType("application/json")
-                .body("{\"count\":" + countToken + ",\"value\":7,\"fraction\":1.0000000596046448}")
+                .body("{\"count\":" + countToken + ",\"value\":7,\"reference\":\"x\",\"fraction\":1.0000000596046448}")
                 .post("/json-serialization/mixed-access")
                 .then()
                 .statusCode(200)
                 .body("count", Matchers.is(42))
                 .body("fraction", Matchers.is(Math.nextUp(1.0f)))
                 .body("value", Matchers.is(7))
+                .body("reference", Matchers.is("x/generated/generated"))
                 .body("routes", Matchers.is("generated," + countSetter + ",Integer/jackson,generated"));
     }
 }

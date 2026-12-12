@@ -11,6 +11,15 @@ public class MixedAccess {
     private float fraction;
     private String countSetter;
     private String valueSetter;
+    private String reference;
+
+    public void setReference(CharSequence value) {
+        reference = value + "/" + caller();
+    }
+
+    public CharSequence getReference() {
+        return reference + "/" + caller();
+    }
 
     public void setCount(int count) {
         this.count = count;

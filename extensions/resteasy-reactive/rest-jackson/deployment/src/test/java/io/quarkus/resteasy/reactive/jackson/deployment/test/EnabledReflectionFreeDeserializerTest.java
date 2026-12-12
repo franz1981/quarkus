@@ -43,8 +43,9 @@ public class EnabledReflectionFreeDeserializerTest {
                 .statusCode(200)
                 .extract().body().jsonPath().getList(".", String.class);
 
-        assertThat(stackTrace).anyMatch(s -> s.startsWith("io.quarkus.generated.jackson.Shared"))
-                .noneMatch(s -> s.contains("MethodProperty.deserializeAndSet"));
+        assertThat(stackTrace).contains("tools.jackson.databind.deser.impl.MethodProperty.deserializeAndSet")
+                .anyMatch(frame -> frame.startsWith("io.quarkus.generated.jackson.SharedSetters")
+                        && frame.endsWith(".stringSetter"));
     }
 
     @Path("/test")

@@ -1786,6 +1786,11 @@ For DTOs in named Java modules, this optimization requires an unconditionally ex
 Jackson handles other creator signatures, non-public creators, records, property-based and delegating creators, and custom value instantiators.
 An exception thrown by a generated creator goes through Jackson's usual instantiation problem handler.
 
+For a reference-valued property, Jackson's writer can call the generated getter and apply the configured null handling, inclusion rules and value serializer to the result.
+On input, Jackson deserializes the value and applies its null policy before calling the generated field assignment or void setter.
+A reference assignment with an incompatible receiver or value goes through Jackson's standard member access.
+On output, a primitive property that needs custom formatting, suppression or a custom serializer uses Jackson's standard writer and member access.
+
 Eligible primitive properties can receive values directly from the parser when Jackson uses its standard deserializer and the reader has no active view.
 The input must be a JSON integer for `byte`, `short`, `int`, or `long`, a JSON boolean for `boolean`, a floating-point token such as `7.0` for `float` or `double`, or a string containing one UTF-16 code unit for `char`.
 The direct `char` read uses Jackson's built-in JSON parsers. Jackson handles `char` conversion for other parsers, including parser decorators.

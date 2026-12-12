@@ -215,6 +215,43 @@ public class JacksonAccessorCompatibilityTest {
     }
 
     @Test
+    void propertyBasedIdUsesPublicGetAndWritesThroughGeneratedGetter() {
+        assertThat(compareWithDatabind(b -> b.addMixIn(Bean.class, AccessorFixtures.PropertyId.class), m -> {
+            var bean = new Bean();
+            return m.writeValueAsString(List.of(bean, bean));
+        }, "getValue=jackson", "getValue=generated")).isEqualTo("[{\"value\":2},2]");
+    }
+
+    @Test
+    void referenceGetterUsesJacksonTypeIdsForPropertyAndElement() {
+        var bean = new Bean() {
+            @Override
+            public Number getValue() {
+                super.getValue(); // records each invocation
+                return 42L;
+            }
+        };
+        assertThat(compareWithDatabind(b -> b.addMixIn(Bean.class, AccessorFixtures.TypedValue.class), m -> {
+            var arrays = m.rebuild().withConfigOverride(Bean.class,
+                    c -> c.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.ARRAY))).build();
+            return List.of(m.writerFor(Bean.class).writeValueAsString(bean),
+                    arrays.writerFor(Bean.class).writeValueAsString(bean));
+        }, "getValue=generated", "getValue=generated"))
+                .isEqualTo(List.of("{\"value\":[\"java.lang.Long\",42]}", "[[\"java.lang.Long\",42]]"));
+    }
+
+    @Test
+    void nullStringUsesTheResolvedWriterAndCallsTheGetterOnce() {
+        var command = new AccessorFixtures.Command(1, "x");
+        assertThat(compareWithDatabind(m -> m.writeValueAsString(command), "getOptions=generated").toString())
+                .contains("\"options\":null");
+        assertThat(
+                compareWithDatabind(b -> b.addMixIn(AccessorFixtures.Command.class, AccessorFixtures.CustomNullOptions.class),
+                        m -> m.writeValueAsString(command), "getOptions=generated").toString())
+                .contains("\"options\":\"missing\"");
+    }
+
+    @Test
     void getterCastFailureDoesNotRetryTheGetter() {
         var receiver = new Bean() {
             @Override
@@ -243,7 +280,18 @@ public class JacksonAccessorCompatibilityTest {
         assertThat(writer.getClass().getEnclosingClass()).isEqualTo(GeneratedPropertyWriters.class);
         var deserializer = (BeanDeserializerBase) applicationMapper._deserializationContext().findRootValueDeserializer(type);
         var setter = deserializer.findProperty(PropertyName.construct("value"));
-        assertThat(setter.getClass().getEnclosingClass()).isEqualTo(GeneratedSettableProperties.class);
+        assertThat(setter).isExactlyInstanceOf(MethodProperty.class);
+        var bean = new MutableObject<Object>() {
+            @Override
+            public void setValue(Object value) {
+                AccessorFixtures.hit("setValue");
+                super.setValue(value);
+            }
+        };
+        takeCalls();
+        applicationMapper.readerFor(type).withValueToUpdate(bean).readValue("{\"value\":\"nested\"}");
+        assertThat(takeCalls()).containsExactly("setValue=generated");
+        assertThat(bean.getValue()).isEqualTo("nested");
     }
 
     @Test
@@ -621,7 +669,7 @@ public class JacksonAccessorCompatibilityTest {
             root.next = new AccessorFixtures.Recursive();
             root.next.value = 2;
             return m.writeValueAsString(root);
-        }, "getValue=generated", "getValue=generated")).isEqualTo("{\"nested.value\":\"2\",\"value\":\"1\"}");
+        }, "getValue=jackson", "getValue=jackson")).isEqualTo("{\"nested.value\":\"2\",\"value\":\"1\"}");
     }
 
     @Test
@@ -674,7 +722,7 @@ public class JacksonAccessorCompatibilityTest {
                 .withConfigOverride(Float.class, o -> o.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING))), m -> {
                     var bean = m.readValue("{\"fraction\":7}", Primitives.class);
                     return m.readTree(m.writeValueAsString(bean)).get("fraction").toString();
-                }, "float=jackson", "getFraction=generated")).isEqualTo("\"0.0\"");
+                }, "float=jackson", "getFraction=jackson")).isEqualTo("\"0.0\"");
     }
 
     // databind #2979
@@ -722,7 +770,7 @@ public class JacksonAccessorCompatibilityTest {
             String included = m.writeValueAsString(bean);
             bean.count = 7;
             return List.of(included, m.writeValueAsString(bean));
-        }, "getCount=generated", "getCount=generated")).isEqualTo(List.of("{\"count\":0}", "{}"));
+        }, "getCount=jackson", "getCount=jackson")).isEqualTo(List.of("{\"count\":0}", "{}"));
     }
 
     @Test
@@ -733,7 +781,7 @@ public class JacksonAccessorCompatibilityTest {
                     String included = m.writeValueAsString(bean);
                     bean.count = 7;
                     return List.of(included, m.writeValueAsString(bean));
-                }, "getCount=generated", "getCount=generated")).isEqualTo(List.of("[0]", "[null]"));
+                }, "getCount=jackson", "getCount=jackson")).isEqualTo(List.of("[0]", "[null]"));
     }
 
     @Test

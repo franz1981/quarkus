@@ -19,10 +19,9 @@ import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.AnnotatedWithParams;
 
 /**
- * Replaces the reflective {@link SettableBeanProperty}s of the beans that have a generated
- * {@link GeneratedPropertyAccessor} with {@link GeneratedSettableProperties}, so that the property write goes through
- * the accessor instead of {@code Method#invoke}. Jackson keeps building and driving the bean deserializer itself, and
- * properties the generator did not cover keep Jackson's own implementation.
+ * Binds the exact setter or field selected by Jackson to the bean's {@link GeneratedPropertyAccessor}.
+ * {@link GeneratedSettableProperties} supplies the setter for reference properties and specializes token
+ * handling for primitives. Jackson builds and drives the bean deserializer and handles uncovered members.
  */
 public class GeneratedPropertyMutatorModifier extends ValueDeserializerModifier {
 
