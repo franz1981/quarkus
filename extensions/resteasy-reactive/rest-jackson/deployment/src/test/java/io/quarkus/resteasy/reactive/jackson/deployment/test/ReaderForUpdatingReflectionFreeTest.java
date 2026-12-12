@@ -1,14 +1,15 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.test;
 
-import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -56,19 +57,18 @@ public class ReaderForUpdatingReflectionFreeTest {
             .overrideConfigKey("quarkus.rest.jackson.optimization.enable-reflection-free-serializers", "true");
 
     @Test
-    void bookDeserializerIsPrebakedAndTheOthersArePrebakedOrStock() {
-        // Positive control: the update tests below run through a prebaked Blackbird reader at least for Book.
-        RestAssured.get("/update/deserializer/book")
-                .then()
-                .statusCode(200)
-                .body(startsWith(PREBAKED));
-        // Blackbird decides for the other types; whatever it decides, the deserializer is its own or stock Jackson's.
-        for (String type : List.of("array-book", "attributes", "shop", "movie", "library")) {
-            RestAssured.get("/update/deserializer/" + type)
-                    .then()
-                    .statusCode(200)
-                    .body(anyOf(startsWith(PREBAKED), startsWith("tools.jackson.databind.")));
+    void onlyBookHasAPrebakedDeserializer() {
+        // Positive control: the update tests below run through a prebaked Blackbird reader for Book. Blackbird prebakes
+        // no reader for the other types (Shop: unwrapped property; Library: merged property, and no endpoint type;
+        // ArrayBook, Movie: gated), and Attributes is a Map: those are updated by stock Jackson.
+        Map<String, String> deserializers = new TreeMap<>();
+        for (String type : List.of("book", "array-book", "attributes", "shop", "movie", "library")) {
+            String name = RestAssured.get("/update/deserializer/" + type).then().statusCode(200).extract().asString();
+            deserializers.put(type, name.startsWith(PREBAKED) ? "prebaked"
+                    : name.startsWith("tools.jackson.databind.") ? "stock" : name);
         }
+        assertEquals(Map.of("book", "prebaked", "array-book", "stock", "attributes", "stock", "shop", "stock",
+                "movie", "stock", "library", "stock"), deserializers);
     }
 
     @Test
