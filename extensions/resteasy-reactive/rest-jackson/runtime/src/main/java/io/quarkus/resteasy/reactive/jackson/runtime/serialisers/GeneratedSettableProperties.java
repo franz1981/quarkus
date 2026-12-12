@@ -13,11 +13,12 @@ import tools.jackson.databind.deser.SettableBeanProperty;
 import tools.jackson.databind.deser.impl.MethodProperty;
 import tools.jackson.databind.deser.impl.NullsConstantProvider;
 import tools.jackson.databind.deser.jdk.NumberDeserializers;
+import tools.jackson.databind.deser.jdk.StringDeserializer;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.ObjectIdInfo;
 
 /**
- * Binds generated reference setters to Jackson's {@link MethodProperty}. For primitives a specialized property
+ * Binds generated reference setters to Jackson's {@link MethodProperty}. For strings and primitives a specialized property
  * reads the scalar straight from the parser when Jackson picked its default deserializer and there is no
  * polymorphic type deserializer or active view. Otherwise Jackson handles the entire read and assignment.
  */
@@ -29,8 +30,10 @@ public final class GeneratedSettableProperties {
     public static SettableBeanProperty create(SettableBeanProperty delegate, GeneratedPropertyAccessor accessor,
             int index, int kind) {
         return switch (kind) {
-            case GeneratedPropertyAccessor.KIND_STRING,
-                    GeneratedPropertyAccessor.KIND_OBJECT ->
+            case GeneratedPropertyAccessor.KIND_STRING -> delegate instanceof MethodProperty property
+                    ? new StringProperty(bindReferenceSetter(property, accessor, index, kind), accessor, index)
+                    : delegate;
+            case GeneratedPropertyAccessor.KIND_OBJECT ->
                 delegate instanceof MethodProperty property
                         ? bindReferenceSetter(property, accessor, index, kind)
                         : delegate;
@@ -166,6 +169,44 @@ public final class GeneratedSettableProperties {
             return instance;
         }
 
+    }
+
+    static final class StringProperty extends GeneratedSettableProperty {
+
+        StringProperty(SettableBeanProperty delegate, GeneratedPropertyAccessor accessor, int index) {
+            super(delegate, accessor, index, StringDeserializer.class);
+        }
+
+        @Override
+        protected GeneratedSettableProperty withDelegate(SettableBeanProperty delegate) {
+            return new StringProperty(delegate, accessor, index);
+        }
+
+        @Override
+        public void deserializeAndSet(JsonParser p, DeserializationContext ctxt, Object bean) {
+            if (!canReadScalarDirectly(ctxt) || !p.hasToken(JsonToken.VALUE_STRING) || bean == null) {
+                delegate.deserializeAndSet(p, ctxt, bean);
+                return;
+            }
+            String value = p.getString();
+            if (value == null) {
+                // A custom parser can return null for VALUE_STRING. Apply the resolved null policy without rereading it.
+                if (!skipNulls) {
+                    setWithJackson(p, ctxt, bean, _nullProvider.getNullValue(ctxt));
+                }
+                return;
+            }
+            try {
+                setters.stringSetter(bean, beanIndex, index, value);
+            } catch (Throwable failure) {
+                handleSetterFailure(p, ctxt, bean, value, failure);
+            }
+        }
+
+        @Override
+        protected void setValue(JsonParser parser, DeserializationContext ctxt, Object instance, Object value) {
+            delegate.set(ctxt, instance, value);
+        }
     }
 
     static final class ByteProperty extends GeneratedSettableProperty {
