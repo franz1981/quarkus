@@ -327,7 +327,8 @@ public class JacksonAccessorCompatibilityTest {
         assertThat(writer.getClass().getEnclosingClass()).isEqualTo(GeneratedPropertyWriters.class);
         var deserializer = (BeanDeserializerBase) applicationMapper._deserializationContext().findRootValueDeserializer(type);
         var setter = deserializer.findProperty(PropertyName.construct("value"));
-        assertThat(setter).isExactlyInstanceOf(MethodProperty.class);
+        assertThat(setter).isInstanceOfSatisfying(MethodProperty.class,
+                property -> assertThat(property.hasValueSetter()).as("generated reference setter").isTrue());
         var bean = new MutableObject<Object>() {
             @Override
             public void setValue(Object value) {
