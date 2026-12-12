@@ -18,9 +18,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 import jakarta.inject.Singleton;
-import jakarta.ws.rs.PATCH;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.RuntimeType;
 import jakarta.ws.rs.core.Cookie;
@@ -408,10 +405,17 @@ public class ResteasyReactiveJacksonProcessor {
             if (effectiveReturnType != null) {
                 roots.add(effectiveReturnType);
             }
-            if (methodInfo.hasAnnotation(POST.class) || methodInfo.hasAnnotation(PUT.class)
-                    || methodInfo.hasAnnotation(PATCH.class)) {
-                for (Type paramType : methodInfo.parameterTypes()) {
-                    Type effectiveParamType = getEffectiveType(paramType, additionalUnwrapTypes);
+            // the parameters the resource model reads from the request entity, whatever the HTTP method
+            var resourceMethod = entry.getResourceMethod();
+            var parameters = resourceMethod.getParameters();
+            for (int i = 0; i < parameters.length; i++) {
+                boolean entity = switch (parameters[i].parameterType) {
+                    case BODY, FORM, MULTI_PART_FORM -> true;
+                    case BEAN -> resourceMethod.isFormParamRequired();
+                    default -> false;
+                };
+                if (entity) {
+                    Type effectiveParamType = getEffectiveType(methodInfo.parameterType(i), additionalUnwrapTypes);
                     if (effectiveParamType != null) {
                         roots.add(effectiveParamType);
                     }
