@@ -51,17 +51,21 @@ public final class GeneratedSettableProperties {
         var member = property.getMember();
         Class<?> parameterType = member instanceof AnnotatedMethod method ? method.getRawParameterType(0) : member.getRawType();
         return property.withValueSetter((bean, value) -> {
-            // Generated access casts to the bound bean and the erased member type. Let Jackson handle any
-            // mismatch with its original parser, and never retry a setter after it has started executing.
-            if (!accessor.beanClass().isInstance(bean) || (value != null && !parameterType.isInstance(value))) {
-                return false;
+            try {
+                if (kind == GeneratedPropertyAccessor.KIND_STRING) {
+                    accessor.setters().stringSetter(bean, accessor.beanIndex, index, (String) value);
+                } else {
+                    accessor.setters().objectSetter(bean, accessor.beanIndex, index, value);
+                }
+                return true;
+            } catch (ClassCastException | NullPointerException failure) {
+                // A failed receiver or argument cast (or a null receiver) precedes the field store or
+                // setter invocation. Only then can Jackson safely retry using its selected member.
+                if (!accessor.beanClass().isInstance(bean) || (value != null && !parameterType.isInstance(value))) {
+                    return false;
+                }
+                throw failure;
             }
-            if (kind == GeneratedPropertyAccessor.KIND_STRING) {
-                accessor.setters().stringSetter(bean, accessor.beanIndex, index, (String) value);
-            } else {
-                accessor.setters().objectSetter(bean, accessor.beanIndex, index, value);
-            }
-            return true;
         });
     }
 
