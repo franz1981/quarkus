@@ -50,7 +50,7 @@ public final class GeneratedSettableProperties {
             int kind) {
         var member = property.getMember();
         Class<?> parameterType = member instanceof AnnotatedMethod method ? method.getRawParameterType(0) : member.getRawType();
-        return property.withValueSetter((bean, value) -> {
+        return property.withValueSetter((ctxt, bean, value) -> {
             // Generated access casts to the bound bean and the erased member type. Let Jackson handle any
             // mismatch with its original parser, and never retry a setter after it has started executing.
             if (!accessor.beanClass().isInstance(bean) || (value != null && !parameterType.isInstance(value))) {

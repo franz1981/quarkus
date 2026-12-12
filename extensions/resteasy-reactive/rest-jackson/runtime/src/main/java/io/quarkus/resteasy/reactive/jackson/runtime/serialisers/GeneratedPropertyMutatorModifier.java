@@ -43,7 +43,7 @@ public class GeneratedPropertyMutatorModifier extends ValueDeserializerModifier 
         List<SettableBeanProperty> replacements = new ArrayList<>();
         for (Iterator<SettableBeanProperty> it = builder.getProperties(); it.hasNext();) {
             SettableBeanProperty property = it.next();
-            if (property.getClass() != MethodProperty.class) {
+            if (!(property instanceof MethodProperty methodProperty) || methodProperty.hasValueSetter()) {
                 continue;
             }
             AnnotatedMember member = property.getMember();

@@ -50,6 +50,7 @@ import io.quarkus.resteasy.reactive.jackson.deployment.test.accessor.AccessorFix
 import io.quarkus.resteasy.reactive.jackson.deployment.test.accessor.other.InheritedSetter;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessor;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessorRegister;
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyMutatorModifier;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyWriterModifier;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyWriters;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedSettableProperties;
@@ -125,6 +126,52 @@ public class JacksonAccessorCompatibilityTest {
 
     public static class ByteField {
         public byte value;
+    }
+
+    public static class BoundFields {
+        public int number;
+        public String text;
+    }
+
+    @Test
+    void preservesPreviouslyBoundPrimitiveAndReferenceSetters() {
+        var accessor = new GeneratedPropertyAccessor(BoundFields.class, 0, null, null) {
+            @Override
+            public int indexOfSetter(String memberKey) {
+                throw new AssertionError("Already bound: " + memberKey);
+            }
+
+            @Override
+            public int kindOf(int index) {
+                throw new AssertionError(index);
+            }
+        };
+        var generated = new GeneratedPropertyMutatorModifier(Map.of(BoundFields.class, accessor));
+        var module = new SimpleModule().setDeserializerModifier(new ValueDeserializerModifier() {
+            @Override
+            public BeanDeserializerBuilder updateBuilder(DeserializationConfig config,
+                    BeanDescription.Supplier description, BeanDeserializerBuilder builder) {
+                if (description.getBeanClass() == BoundFields.class) {
+                    for (String name : List.of("number", "text")) {
+                        var property = (MethodProperty) builder.findProperty(PropertyName.construct(name));
+                        builder.addOrReplaceProperty(property.withValueSetter((ctxt, bean, value) -> {
+                            var fields = (BoundFields) bean;
+                            if ("number".equals(name)) {
+                                fields.number = 1 + (int) value;
+                            } else {
+                                fields.text = "bound " + value;
+                            }
+                            return true;
+                        }), true);
+                    }
+                }
+                return generated.updateBuilder(config, description, builder);
+            }
+        });
+        var result = JsonMapper.builder().addModule(module).build()
+                .readValue("{\"number\":7,\"text\":\"abc\"}", BoundFields.class);
+        assertThat(result.number).isEqualTo(8);
+        assertThat(result.text).isEqualTo("bound abc");
     }
 
     @Test
