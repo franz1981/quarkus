@@ -9,7 +9,6 @@ import tools.jackson.databind.ser.BeanPropertyWriter;
 import tools.jackson.databind.ser.jdk.BooleanSerializer;
 import tools.jackson.databind.ser.jdk.NumberSerializers;
 import tools.jackson.databind.ser.jdk.StringSerializer;
-import tools.jackson.databind.ser.std.NullSerializer;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 
 /**
@@ -101,14 +100,12 @@ public final class GeneratedPropertyWriters {
         }
 
         private boolean canWriteDirectly() {
-            // An unresolved writer must still look up the runtime serializer for the value.
-            if (_serializer == null || _typeSerializer != null || _suppressableValue != null) {
+            if (!hasSimpleValueHandling()) {
                 return false;
             }
             Class<?> ser = _serializer.getClass();
             return switch (kind) {
-                case GeneratedPropertyAccessor.KIND_STRING -> ser == StringSerializer.class && !_suppressNulls
-                        && _nullSerializer != null && _nullSerializer.getClass() == NullSerializer.class;
+                case GeneratedPropertyAccessor.KIND_STRING -> ser == StringSerializer.class;
                 case GeneratedPropertyAccessor.KIND_BYTE -> ser == NumberSerializers.IntLikeSerializer.class;
                 case GeneratedPropertyAccessor.KIND_SHORT -> ser == NumberSerializers.ShortSerializer.class;
                 case GeneratedPropertyAccessor.KIND_CHAR -> ser == ToStringSerializer.class;
