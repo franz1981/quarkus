@@ -442,8 +442,7 @@ public class ResteasyReactiveJacksonProcessor {
         StaticCodecGenerator.Result codecs;
         try {
             codecs = StaticCodecGenerator.generate(buildTimeMapper.build(), types,
-                    (type, reason) -> log.debugf("Blackbird skipped prebaked codecs for root %s: %s", type.getTypeName(),
-                            reason));
+                    (type, reason) -> log.debugf("Blackbird: %s", reason));
         } catch (IllegalStateException e) {
             // the build JDK cannot emit codecs
             throw new IllegalStateException(
