@@ -444,7 +444,7 @@ public class ResteasyReactiveJacksonProcessor {
             throw new IllegalStateException(
                     "quarkus.rest.jackson.optimization.enable-reflection-free-serializers is enabled: " + e.getMessage(), e);
         }
-        // Blackbird loads each codec through the class loader of its owner class: an application class when that one is
+        // Blackbird loads a codec through its owner's class loader: an application class exactly when its owner is one
         codecs.classNames().forEach((className, owner) -> generatedClasses.produce(new GeneratedClassBuildItem(
                 QuarkusClassLoader.isApplicationClass(owner), className,
                 codecs.files().get(className.replace('.', '/') + ".class"))));
