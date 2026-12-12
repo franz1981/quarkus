@@ -262,7 +262,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeObjectProperty(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            writeValue(bean, getters.objectGetter(bean, beanIndex, index), gen, prov);
+            writeValue(bean, get(bean), gen, prov);
         }
 
         @Override
@@ -371,7 +371,7 @@ public final class GeneratedPropertyWriters {
         }
 
         private void writeObjectElement(Object bean, JsonGenerator gen, SerializationContext prov) throws Exception {
-            writeElement(bean, getters.objectGetter(bean, beanIndex, index), gen, prov);
+            writeElement(bean, get(bean), gen, prov);
         }
     }
 }
