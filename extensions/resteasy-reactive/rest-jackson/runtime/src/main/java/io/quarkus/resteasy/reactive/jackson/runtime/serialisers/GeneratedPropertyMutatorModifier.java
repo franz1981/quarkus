@@ -1,5 +1,6 @@
 package io.quarkus.resteasy.reactive.jackson.runtime.serialisers;
 
+import java.lang.reflect.Executable;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -36,11 +37,14 @@ public class GeneratedPropertyMutatorModifier extends ValueDeserializerModifier 
     public BeanDeserializerBuilder updateBuilder(DeserializationConfig config, BeanDescription.Supplier beanDesc,
             BeanDeserializerBuilder builder) {
         GeneratedPropertyAccessor accessor = accessors.get(beanDesc.getBeanClass());
-        // Databind recognizes a buffered record setter by its concrete MethodProperty type.
-        if (accessor == null || beanDesc.getBeanClass().isRecord()) {
+        if (accessor == null) {
             return builder;
         }
-        installDefaultCreator(builder, accessor);
+        installCreator(builder, accessor);
+        // Databind recognizes a buffered record setter by its concrete MethodProperty type.
+        if (beanDesc.getBeanClass().isRecord()) {
+            return builder;
+        }
         List<SettableBeanProperty> replacements = new ArrayList<>();
         for (Iterator<SettableBeanProperty> it = builder.getProperties(); it.hasNext();) {
             SettableBeanProperty property = it.next();
@@ -71,22 +75,32 @@ public class GeneratedPropertyMutatorModifier extends ValueDeserializerModifier 
         return builder;
     }
 
-    private static void installDefaultCreator(BeanDeserializerBuilder builder, GeneratedPropertyAccessor accessor) {
+    private static void installCreator(BeanDeserializerBuilder builder, GeneratedPropertyAccessor accessor) {
         var instantiator = builder.getValueInstantiator();
-        if (instantiator.getClass() != StdValueInstantiator.class || !instantiator.canCreateUsingDefault()
-                || instantiator.canCreateFromObjectWith() || instantiator.canCreateUsingDelegate()
+        if (instantiator.getClass() != StdValueInstantiator.class || instantiator.canCreateUsingDelegate()
                 || instantiator.canCreateUsingArrayDelegate()) {
             return;
         }
-        var creator = instantiator.getDefaultCreator();
+        boolean properties = instantiator.canCreateFromObjectWith();
+        var creator = properties ? instantiator.getWithArgsCreator() : instantiator.getDefaultCreator();
         if (!(creator instanceof AnnotatedConstructor || creator instanceof AnnotatedMethod)
-                || creator.getDeclaringClass() != accessor.beanClass() || creator.getParameterCount() != 0) {
+                || creator.getDeclaringClass() != accessor.beanClass() || (creator.getParameterCount() > 0) != properties) {
             return;
         }
-        Class<?> bean = accessor.beanClass();
         // The shared switch lives outside the bean's package. Keep module-restricted creators with Jackson.
-        if (bean.getModule().isNamed() && !bean.getModule().isExported(bean.getPackageName())) {
+        var executable = (Executable) creator.getMember();
+        if (executable.isVarArgs() || !exported(accessor.beanClass())) {
             return;
+        }
+        if (properties) {
+            for (Class<?> type : executable.getParameterTypes()) {
+                while (type.isArray()) {
+                    type = type.getComponentType();
+                }
+                if (!type.isPrimitive() && !exported(type)) {
+                    return;
+                }
+            }
         }
         var original = (StdValueInstantiator) instantiator;
         var bound = accessor.bindCreator(GeneratedPropertyAccessor.memberKey(creator.getMember()), original);
@@ -95,15 +109,21 @@ public class GeneratedPropertyMutatorModifier extends ValueDeserializerModifier 
         }
     }
 
+    private static boolean exported(Class<?> type) {
+        return !type.getModule().isNamed() || type.getModule().isExported(type.getPackageName());
+    }
+
     /** Base for the single generated instantiator class shared by the application's eligible creators. */
-    public abstract static class DefaultCreator extends StdValueInstantiator {
+    public abstract static class BeanCreator extends StdValueInstantiator {
         protected final int index;
         private final AnnotatedWithParams boundCreator;
+        private final int parameterCount;
 
-        protected DefaultCreator(StdValueInstantiator original, int index) {
+        protected BeanCreator(StdValueInstantiator original, int index) {
             super(original);
             this.index = index;
-            this.boundCreator = getDefaultCreator();
+            this.boundCreator = canCreateFromObjectWith() ? getWithArgsCreator() : getDefaultCreator();
+            this.parameterCount = canCreateFromObjectWith() ? boundCreator.getParameterCount() : 0;
         }
 
         @Override
@@ -113,12 +133,24 @@ public class GeneratedPropertyMutatorModifier extends ValueDeserializerModifier 
                 return super.createUsingDefault(ctxt);
             }
             try {
-                return create();
+                return create(null, boundCreator);
             } catch (Exception failure) {
                 return ctxt.handleInstantiationProblem(_valueClass, null, rewrapCtorProblem(ctxt, failure));
             }
         }
 
-        protected abstract Object create() throws Exception;
+        @Override
+        public final Object createFromObjectWith(DeserializationContext ctxt, Object[] args) {
+            if (getWithArgsCreator() != boundCreator || args == null || args.length != parameterCount) {
+                return super.createFromObjectWith(ctxt, args);
+            }
+            try {
+                return create(args, boundCreator);
+            } catch (Exception failure) {
+                return ctxt.handleInstantiationProblem(_valueClass, args, rewrapCtorProblem(ctxt, failure));
+            }
+        }
+
+        protected abstract Object create(Object[] args, AnnotatedWithParams fallback) throws Exception;
     }
 }

@@ -3,7 +3,7 @@ package io.quarkus.resteasy.reactive.jackson.deployment.test;
 public class LiveReloadDto {
     private String label;
     private String creator = StackWalker.getInstance().walk(frames -> frames.anyMatch(
-            frame -> frame.getClassName().startsWith("io.quarkus.generated.jackson.DefaultBeanCreator")))
+            frame -> frame.getClassName().startsWith("io.quarkus.generated.jackson.SharedBeanCreator")))
                     ? "generated"
                     : "fallback";
 

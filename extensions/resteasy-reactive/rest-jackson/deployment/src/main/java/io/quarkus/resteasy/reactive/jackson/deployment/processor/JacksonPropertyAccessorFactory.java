@@ -1,6 +1,7 @@
 package io.quarkus.resteasy.reactive.jackson.deployment.processor;
 
 import static org.jboss.jandex.gizmo2.Jandex2Gizmo.classDescOf;
+import static org.jboss.jandex.gizmo2.Jandex2Gizmo.constructorDescOf;
 import static org.jboss.jandex.gizmo2.Jandex2Gizmo.fieldDescOf;
 import static org.jboss.jandex.gizmo2.Jandex2Gizmo.methodDescOf;
 
@@ -24,6 +25,7 @@ import org.jboss.jandex.DotName;
 import org.jboss.jandex.FieldInfo;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
+import org.jboss.jandex.PrimitiveType;
 import org.jboss.jandex.Type;
 import org.jboss.logging.Logger;
 
@@ -40,10 +42,11 @@ import io.quarkus.gizmo2.desc.ConstructorDesc;
 import io.quarkus.gizmo2.desc.FieldDesc;
 import io.quarkus.gizmo2.desc.MethodDesc;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyAccessor;
-import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyMutatorModifier.DefaultCreator;
+import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.GeneratedPropertyMutatorModifier.BeanCreator;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.SharedPropertyGetters;
 import io.quarkus.resteasy.reactive.jackson.runtime.serialisers.SharedPropertySetters;
 import tools.jackson.databind.deser.std.StdValueInstantiator;
+import tools.jackson.databind.introspect.AnnotatedWithParams;
 
 /**
  * Emits shared classes for binding and for typed getters and setters. For example, the generated getter
@@ -83,7 +86,9 @@ final class JacksonPropertyAccessorFactory {
     private static final int MAX_PROPERTIES = 2000;
     private static final int MAX_LOOKUP_CASES = 512;
     private static final int ACCESS_GROUP_BITS = 8; // 256 slots per helper keeps hot access methods compilable by HotSpot.
-    private static final String CREATOR_NAME = "io.quarkus.generated.jackson.DefaultBeanCreator";
+    // A group of eight wide creators can emit up to 128 argument checks, casts and unboxings.
+    private static final int MAX_CREATOR_ARGUMENTS = 16;
+    private static final String CREATOR_NAME = "io.quarkus.generated.jackson.SharedBeanCreator";
     private static final ConstructorDesc SHARED_CREATOR = ConstructorDesc.of(ClassDesc.of(CREATOR_NAME),
             StdValueInstantiator.class, int.class);
     private static final int CREATOR_SWITCH_BITS = 6; // At most 64 targets per generated method and class.
@@ -471,17 +476,30 @@ final class JacksonPropertyAccessorFactory {
         return singleton;
     }
 
-    private static List<MethodInfo> creators(ClassInfo bean) {
-        if (bean.isInterface() || bean.isEnum() || bean.isRecord()) {
+    private List<MethodInfo> creators(ClassInfo bean) {
+        if (bean.isInterface() || bean.isEnum()) {
             return List.of();
         }
         // Include unannotated factories: a mapper mix-in can select one when it builds the deserializer.
         var creators = bean.methods().stream()
-                .filter(m -> Modifier.isPublic(m.flags()) && m.descriptorParametersCount() == 0)
+                .filter(m -> Modifier.isPublic(m.flags()) && !m.isSynthetic()
+                        && m.descriptorParametersCount() <= MAX_CREATOR_ARGUMENTS
+                        && m.parametersCount() == m.descriptorParametersCount())
                 .filter(m -> m.isConstructor() ? !Modifier.isAbstract(bean.flags())
                         : Modifier.isStatic(m.flags()) && methodDescOf(m).type().returnType().equals(classDescOf(bean)))
+                .filter(this::canInvokeCreator)
                 .limit(MAX_LOOKUP_CASES + 1).toList();
         return creators.size() <= MAX_LOOKUP_CASES ? creators : List.of();
+    }
+
+    private boolean canInvokeCreator(MethodInfo creator) {
+        for (int i = 0; i < creator.parametersCount(); i++) {
+            var type = classDescOf(creator.parameterType(i));
+            if (!type.equals(ConstantDescs.CD_String) && !canCastTo(type)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static MethodDesc bindCreator(ClassCreator cc, String name, List<MethodInfo> creators, int first) {
@@ -504,19 +522,23 @@ final class JacksonPropertyAccessorFactory {
      * Every matched deserializer uses the same class. Its create() switches on the bound slot:
      * case 0: return new Book();
      * case 1: return Book.empty();
+     * case 2: if (!(args[0] instanceof Integer)) return fallback.call(args);
+     * return new Movie((Integer) args[0]);
+     * Jackson has already parsed, ordered and buffered the arguments. Check them before invoking user code
+     * so Jackson can handle conversions (e.g. primitive widening) without ever retrying a throwing creator.
      * For larger applications the high bits select a static helper, which switches on the remaining slots.
      */
     private void generateCreatorSwitch(List<MethodInfo> creators) {
         gizmo.class_(CREATOR_NAME, cc -> {
             cc.public_();
             cc.final_();
-            cc.extends_(DefaultCreator.class);
+            cc.extends_(BeanCreator.class);
             cc.constructor(ctor -> {
                 ctor.public_();
                 var original = ctor.parameter("original", StdValueInstantiator.class);
                 var index = ctor.parameter("index", int.class);
                 ctor.body(b -> {
-                    b.invokeSpecial(ConstructorDesc.of(DefaultCreator.class, StdValueInstantiator.class, int.class),
+                    b.invokeSpecial(ConstructorDesc.of(BeanCreator.class, StdValueInstantiator.class, int.class),
                             cc.this_(), original, index);
                     b.return_();
                 });
@@ -524,39 +546,86 @@ final class JacksonPropertyAccessorFactory {
             cc.method("create", mc -> {
                 mc.protected_();
                 mc.returning(Object.class);
+                var args = mc.parameter("args", Object[].class);
+                var fallback = mc.parameter("fallback", AnnotatedWithParams.class);
                 mc.body(body -> {
-                    var index = body.localVar("index", cc.this_().field(FieldDesc.of(DefaultCreator.class, "index")));
-                    creatorSwitch(body, index, creators, 0);
+                    var index = body.localVar("index", cc.this_().field(FieldDesc.of(BeanCreator.class, "index")));
+                    creatorSwitch(body, index, args, fallback, creators, 0);
                 });
             });
         });
     }
 
-    private void creatorSwitch(BlockCreator b, Expr index, List<MethodInfo> creators, int first) {
+    private static int creatorShift(List<MethodInfo> creators) {
         int bits = Integer.SIZE - Integer.numberOfLeadingZeros(creators.size() - 1);
-        int shift = Math.max(0, (bits - 1) / CREATOR_SWITCH_BITS * CREATOR_SWITCH_BITS);
+        if (bits > CREATOR_SWITCH_BITS) {
+            return (bits - 1) / CREATOR_SWITCH_BITS * CREATOR_SWITCH_BITS;
+        }
+        // Keep 64 small creators together. For wider signatures, split again into eight-slot helpers
+        // to keep the generated method below HotSpot's default 8,000-byte huge-method threshold.
+        int arguments = 0;
+        for (MethodInfo creator : creators) {
+            arguments += creator.parametersCount();
+            if (arguments > 8 * MAX_CREATOR_ARGUMENTS) {
+                return 3;
+            }
+        }
+        return 0;
+    }
+
+    private void creatorSwitch(BlockCreator b, Expr index, Expr args, Expr fallback, List<MethodInfo> creators, int first) {
+        int shift = creatorShift(creators);
         int stride = 1 << shift;
         b.switch_(shift == 0 ? index : b.ushr(index, shift), sw -> {
             for (int i = 0; i < creators.size(); i += stride) {
                 int slot = first + i;
                 if (shift == 0) {
                     var creator = creators.get(i);
-                    sw.caseOf(slot, arm -> arm.return_(creator.isConstructor()
-                            ? arm.new_(ConstructorDesc.of(classDescOf(creator.declaringClass())))
-                            : arm.invokeStatic(methodDescOf(creator))));
+                    sw.caseOf(slot, arm -> invokeCreator(arm, creator, args, fallback));
                 } else {
                     var group = creators.subList(i, Math.min(i + stride, creators.size()));
                     var helper = gizmo.class_(CREATOR_NAME + "$" + shift + "_" + slot, cc -> cc.staticMethod("create", mc -> {
                         mc.returning(Object.class);
                         var id = mc.parameter("index", int.class);
-                        mc.body(body -> creatorSwitch(body, id, group, slot));
+                        var values = mc.parameter("args", Object[].class);
+                        var original = mc.parameter("fallback", AnnotatedWithParams.class);
+                        mc.body(body -> creatorSwitch(body, id, values, original, group, slot));
                     }));
                     sw.caseOf(slot >>> shift, arm -> arm.return_(arm.invokeStatic(
-                            ClassMethodDesc.of(helper, "create", Object.class, int.class), index)));
+                            ClassMethodDesc.of(helper, "create", Object.class, int.class, Object[].class,
+                                    AnnotatedWithParams.class),
+                            index, args, fallback)));
                 }
             }
             sw.default_(arm -> arm.throw_(IllegalStateException.class, "No generated Jackson creator for this slot"));
         });
+    }
+
+    private static void invokeCreator(BlockCreator b, MethodInfo creator, Expr args, Expr fallback) {
+        int count = creator.parametersCount();
+        List<Expr> values = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Type parameter = creator.parameterType(i);
+            boolean primitive = parameter.kind() == Type.Kind.PRIMITIVE;
+            var target = primitive ? classDescOf(PrimitiveType.box(parameter.asPrimitiveType())) : classDescOf(parameter);
+            var value = b.localVar("arg" + i, args.elem(i));
+            b.ifNotInstanceOf(value, target, mismatch -> {
+                if (primitive) {
+                    invokeOriginal(mismatch, fallback, args);
+                } else {
+                    mismatch.ifNotNull(value, invalid -> invokeOriginal(invalid, fallback, args));
+                }
+            });
+            var cast = b.cast(value, target);
+            values.add(b.localVar("value" + i, primitive ? b.unbox(cast) : cast));
+        }
+        b.return_(creator.isConstructor() ? b.new_(constructorDescOf(creator), values)
+                : b.invokeStatic(methodDescOf(creator), values));
+    }
+
+    private static void invokeOriginal(BlockCreator b, Expr fallback, Expr args) {
+        b.return_(b.invokeVirtual(MethodDesc.of(AnnotatedWithParams.class, "call", Object.class, Object[].class),
+                fallback, args));
     }
 
     private static MethodDesc indexMethod(ClassCreator cc, String name, List<Property> properties, boolean write) {

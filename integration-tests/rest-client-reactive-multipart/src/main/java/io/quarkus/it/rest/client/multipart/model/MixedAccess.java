@@ -11,6 +11,13 @@ public class MixedAccess {
     private float fraction;
     private String countSetter;
     private String valueSetter;
+    public Detail detail;
+
+    public record Detail(int id, String route) {
+        public Detail {
+            route = caller();
+        }
+    }
 
     public void setCount(int count) {
         this.count = count;
@@ -50,7 +57,6 @@ public class MixedAccess {
     private static String caller() {
         return StackWalker.getInstance().walk(frames -> frames.map(StackWalker.StackFrame::getClassName)
                 .filter(name -> name.startsWith("io.quarkus.generated.jackson.Shared")
-                        || name.startsWith("io.quarkus.generated.jackson.DefaultBeanCreator")
                         || name.startsWith("tools.jackson.databind."))
                 .findFirst().map(name -> name.startsWith("tools.jackson.databind.") ? "jackson" : "generated")
                 .orElse("unknown"));

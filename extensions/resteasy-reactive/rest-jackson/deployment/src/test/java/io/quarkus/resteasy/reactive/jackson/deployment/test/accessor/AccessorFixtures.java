@@ -43,7 +43,6 @@ public class AccessorFixtures {
     public static void hit(String member) {
         String route = StackWalker.getInstance().walk(frames -> frames.map(StackWalker.StackFrame::getClassName)
                 .filter(name -> name.startsWith("io.quarkus.generated.jackson.Shared")
-                        || name.startsWith("io.quarkus.generated.jackson.DefaultBeanCreator")
                         || name.startsWith("tools.jackson.databind."))
                 .findFirst().map(name -> name.startsWith("tools.jackson.databind.") ? "jackson" : "generated")
                 .orElse("unknown"));
@@ -292,6 +291,10 @@ public class AccessorFixtures {
     }
 
     public record Command(int id, String filter) {
+        public Command {
+            hit("command");
+        }
+
         public String getOptions() {
             return null;
         }
@@ -300,6 +303,18 @@ public class AccessorFixtures {
         public void setOptions(String value) {
             hit("options");
             throw new IllegalArgumentException("options rejected");
+        }
+    }
+
+    abstract static class WidenCommandId {
+        WidenCommandId(@JsonDeserialize(converter = ToByte.class) int id, String filter) {
+        }
+    }
+
+    public static class ToByte extends StdConverter<Integer, Byte> {
+        @Override
+        public Byte convert(Integer input) {
+            return input.byteValue();
         }
     }
 
@@ -316,6 +331,14 @@ public class AccessorFixtures {
             this.source = source;
         }
 
+        public static Created named(@JsonProperty("name") String name, @JsonProperty("id") int id) {
+            hit("named");
+            if (id < 0) {
+                throw new IllegalArgumentException("negative id");
+            }
+            return new Created(name + id);
+        }
+
         public static Created make() {
             hit("factory");
             return new Created("factory");
@@ -329,6 +352,13 @@ public class AccessorFixtures {
         private static Created hidden() {
             hit("private factory");
             return new Created("private factory");
+        }
+    }
+
+    abstract static class SelectNamedFactory {
+        @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
+        public static Created named(String name, int id) {
+            throw new AssertionError();
         }
     }
 

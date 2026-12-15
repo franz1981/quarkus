@@ -1778,12 +1778,13 @@ The other direction remains eligible. A module that registers only value seriali
 Supplying a custom context or factory can disable generated access for that direction. This includes a serializer factory configured directly on the builder before {project-name} customizes it.
 
 For a DTO with a generated accessor, Jackson also selects how to create the bean.
-{project-name} can invoke a public no-argument constructor or a public static no-argument factory declared by the DTO and returning that DTO type.
-When Jackson selects that exact member as its standard default creator, the deserializer stores its index.
+{project-name} can invoke a public constructor, including a record constructor, or a public static factory declared by the DTO and returning that DTO type.
+When Jackson selects a matching default or property-based creator, the deserializer stores its index.
+For a property-based creator, Jackson reads the arguments and puts them in declaration order.
 A generated switch shared by the application uses the index to invoke the selected creator.
-If a Jackson module subsequently changes the default creator, Jackson invokes the replacement.
-For DTOs in named Java modules, this optimization requires an unconditionally exported package.
-Jackson handles other creator signatures, non-public creators, records, property-based and delegating creators, and custom value instantiators.
+Jackson handles creators with more than 16 parameters, inaccessible parameter types, variable arguments, delegating creators, and custom value instantiators.
+For named Java modules, the DTO and its parameter types must be in unconditionally exported packages.
+If a module replaces the creator or an argument needs further conversion, Jackson performs the invocation.
 An exception thrown by a generated creator goes through Jackson's usual instantiation problem handler.
 
 Eligible primitive properties can receive values directly from the parser when Jackson uses its standard deserializer and the reader has no active view.

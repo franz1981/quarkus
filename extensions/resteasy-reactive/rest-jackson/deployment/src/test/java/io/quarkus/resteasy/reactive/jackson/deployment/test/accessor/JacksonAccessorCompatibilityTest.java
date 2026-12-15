@@ -393,7 +393,34 @@ public class JacksonAccessorCompatibilityTest {
                     () -> m.readValue("{\"id\":2,\"options\":\"x\"}", AccessorFixtures.Command.class));
             assertThat(error.getOriginalMessage()).contains("options rejected");
             return failure(error);
-        }, "options=jackson");
+        }, "command=generated", "options=jackson");
+    }
+
+    @Test
+    void constructsRecordInComponentOrder() {
+        assertThat(compareWithDatabind(m -> m.readValue("{\"filter\":\"yes\",\"id\":7}", AccessorFixtures.Command.class),
+                "command=generated")).extracting("id", "filter").containsExactly(7, "yes");
+    }
+
+    @Test
+    void leavesPrimitiveWideningToJackson() {
+        assertThat(compareWithDatabind(b -> b.addMixIn(AccessorFixtures.Command.class, AccessorFixtures.WidenCommandId.class),
+                m -> m.readValue("{\"id\":7}", AccessorFixtures.Command.class).id(), "command=jackson")).isEqualTo(7);
+    }
+
+    @Test
+    void invokesPropertyFactorySelectedByMixIn() {
+        assertThat(compareWithDatabind(b -> b.addMixIn(Created.class, AccessorFixtures.SelectNamedFactory.class),
+                m -> m.readValue("{\"id\":7,\"name\":\"item\"}", Created.class).source, "named=generated"))
+                .isEqualTo("item7");
+    }
+
+    @Test
+    void invokesThrowingPropertyFactoryOnce() {
+        compareWithDatabind(b -> b.addMixIn(Created.class, AccessorFixtures.SelectNamedFactory.class),
+                m -> failure(assertThrows(DatabindException.class,
+                        () -> m.readValue("{\"name\":\"item\",\"id\":-1}", Created.class))),
+                "named=generated");
     }
 
     @Test
