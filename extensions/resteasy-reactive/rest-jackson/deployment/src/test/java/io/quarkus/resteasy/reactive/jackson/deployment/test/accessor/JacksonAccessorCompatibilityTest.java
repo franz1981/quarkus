@@ -404,8 +404,19 @@ public class JacksonAccessorCompatibilityTest {
 
     @Test
     void leavesPrimitiveWideningToJackson() {
+        // The same deserializer must use the generated constructor for Integer and fall back for Byte.
         assertThat(compareWithDatabind(b -> b.addMixIn(AccessorFixtures.Command.class, AccessorFixtures.WidenCommandId.class),
-                m -> m.readValue("{\"id\":7}", AccessorFixtures.Command.class).id(), "command=jackson")).isEqualTo(7);
+                m -> List.of(m.readValue("{\"id\":300}", AccessorFixtures.Command.class).id(),
+                        m.readValue("{\"id\":7}", AccessorFixtures.Command.class).id()),
+                "command=generated", "command=jackson")).isEqualTo(List.of(300, 7));
+    }
+
+    @Test
+    void bindsErasedConstructorAndKeepsJacksonTypeResolution() {
+        assertThat(compareWithDatabind(m -> {
+            var amount = m.readValue("{\"amount\":{\"unit\":\"ms\",\"value\":7}}", Created.class).amount;
+            return List.of(amount.value, amount.unit);
+        }, "constructor=generated", "amount=generated")).isEqualTo(List.of(7L, "ms"));
     }
 
     @Test

@@ -307,19 +307,35 @@ public class AccessorFixtures {
     }
 
     abstract static class WidenCommandId {
-        WidenCommandId(@JsonDeserialize(converter = ToByte.class) int id, String filter) {
+        WidenCommandId(@JsonDeserialize(converter = NarrowSmallIds.class) int id, String filter) {
         }
     }
 
-    public static class ToByte extends StdConverter<Integer, Byte> {
+    public static class NarrowSmallIds extends StdConverter<Integer, Number> {
         @Override
-        public Byte convert(Integer input) {
-            return input.byteValue();
+        public Number convert(Integer input) {
+            if (input >= Byte.MIN_VALUE && input <= Byte.MAX_VALUE) {
+                return input.byteValue();
+            }
+            return input;
+        }
+    }
+
+    public static class Amount<T extends Number> {
+        public final T value;
+        public final String unit;
+
+        @JsonCreator
+        public Amount(@JsonProperty("value") T value, @JsonProperty("unit") String unit) {
+            hit("amount");
+            this.value = value;
+            this.unit = unit;
         }
     }
 
     public static class Created {
         public Inner nested;
+        public Amount<Long> amount;
         public final String source;
 
         public Created() {

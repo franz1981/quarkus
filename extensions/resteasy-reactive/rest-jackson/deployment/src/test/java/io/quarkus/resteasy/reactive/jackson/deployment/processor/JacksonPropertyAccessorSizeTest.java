@@ -158,6 +158,15 @@ class JacksonPropertyAccessorSizeTest {
             gizmo.class_(name, cc -> {
                 cc.public_();
                 cc.defaultConstructor();
+                // Mix wide factories with default constructors to exercise the argument budget in the creator switch.
+                cc.staticMethod("of", m -> {
+                    m.public_();
+                    m.returning(cc.type());
+                    for (int i = 0; i < 16; i++) {
+                        m.parameter("arg" + i, int.class);
+                    }
+                    m.body(b -> b.return_(b.new_(ConstructorDesc.of(cc.type()))));
+                });
                 for (String fieldName : List.of("first", "second")) {
                     cc.field(fieldName, field -> {
                         field.public_();
@@ -203,6 +212,7 @@ class JacksonPropertyAccessorSizeTest {
                         .allSatisfy(p -> assertThat(p.getClass().getName()).contains("GeneratedPropertyWriters"));
                 var deserializer = (BeanDeserializerBase) mapper._deserializationContext()
                         .findRootValueDeserializer(mapper.constructType(type));
+                assertThat(deserializer.getValueInstantiator().getClass().getSimpleName()).isEqualTo("SharedBeanCreator");
                 assertThat(deserializer.findProperty(PropertyName.construct("value")).getClass().getName())
                         .contains("GeneratedSettableProperties");
                 var bean = mapper.readValue("{\"value\":" + id + "}", type);
